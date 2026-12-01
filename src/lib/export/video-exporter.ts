@@ -16,6 +16,7 @@ import {
   type AudioCodec,
   type VideoCodec,
 } from "mediabunny";
+import { cappedSize } from "@/lib/billing/quota";
 import type { KeptSpan } from "@/lib/types";
 
 export interface ExportRequest {
@@ -23,6 +24,8 @@ export interface ExportRequest {
   kept: readonly KeptSpan[];
   onProgress: (fraction: number) => void;
   signal: AbortSignal;
+  /** Render no taller than this (free plan: 720). Null or absent = source size. */
+  maxHeight?: number | null;
 }
 
 export interface ExportedVideo {
@@ -30,6 +33,8 @@ export interface ExportedVideo {
   extension: "mp4" | "webm";
   durationSec: number;
   path: "webcodecs" | "mediarecorder";
+  width: number;
+  height: number;
 }
 
 export class ExportCancelled extends Error {
@@ -58,7 +63,7 @@ export async function exportTrimmed(request: ExportRequest): Promise<ExportedVid
   return exportWithMediaRecorder(request);
 }
 
-async function exportWithWebCodecs({ media, kept, onProgress, signal }: ExportRequest): Promise<ExportedVideo> {
+async function exportWithWebCodecs({ media, kept, onProgress, signal, maxHeight = null }: ExportRequest): Promise<ExportedVideo> {
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(media) });
   try {
     const videoTrack = await input.getPrimaryVideoTrack();
@@ -66,8 +71,9 @@ async function exportWithWebCodecs({ media, kept, onProgress, signal }: ExportRe
     const audioTrack = await input.getPrimaryAudioTrack();
     const decodableAudio = audioTrack && (await audioTrack.canDecode()) ? audioTrack : null;
 
-    const width = await videoTrack.getCodedWidth();
-    const height = await videoTrack.getCodedHeight();
+    const source = { width: await videoTrack.getCodedWidth(), height: await videoTrack.getCodedHeight() };
+    const { width, height } = cappedSize(source.width, source.height, maxHeight);
+    const resize = width !== source.width || height !== source.height;
     const channels = decodableAudio ? await decodableAudio.getNumberOfChannels() : 0;
     const sampleRate = decodableAudio ? await decodableAudio.getSampleRate() : 0;
 
@@ -79,6 +85,8 @@ async function exportWithWebCodecs({ media, kept, onProgress, signal }: ExportRe
       codec: plan.videoCodec,
       bitrate: QUALITY_HIGH,
       keyFrameInterval: 2,
+      // Resize during encode (free-plan cap); no extra pass over the frames.
+      ...(resize ? { transform: { width, height } } : {}),
     });
     output.addVideoTrack(videoSource, { frameRate: 30 });
 
@@ -131,6 +139,8 @@ async function exportWithWebCodecs({ media, kept, onProgress, signal }: ExportRe
         extension: plan.extension,
         durationSec: cursor,
         path: "webcodecs",
+        width,
+        height,
       };
     } catch (error) {
       if (output.state !== "canceled" && output.state !== "finalized") await output.cancel().catch(() => undefined);
@@ -246,7 +256,13 @@ function sliceBuffer(buffer: AudioBuffer, from: number, to: number): AudioBuffer
  * Fallback for browsers without WebCodecs encoding: plays each kept span in real
  * time onto a canvas and records it, pausing the recorder across seeks.
  */
-async function exportWithMediaRecorder({ media, kept, onProgress, signal }: ExportRequest): Promise<ExportedVideo> {
+async function exportWithMediaRecorder({
+  media,
+  kept,
+  onProgress,
+  signal,
+  maxHeight = null,
+}: ExportRequest): Promise<ExportedVideo> {
   if (typeof MediaRecorder === "undefined") throw new Error("This browser cannot export video.");
   const url = URL.createObjectURL(media);
   const video = document.createElement("video");
@@ -256,8 +272,9 @@ async function exportWithMediaRecorder({ media, kept, onProgress, signal }: Expo
   await waitFor(video, "loadeddata", signal);
 
   const canvas = document.createElement("canvas");
-  canvas.width = video.videoWidth || 1280;
-  canvas.height = video.videoHeight || 720;
+  const size = cappedSize(video.videoWidth || 1280, video.videoHeight || 720, maxHeight);
+  canvas.width = size.width;
+  canvas.height = size.height;
   const ctx = canvas.getContext("2d", { alpha: false });
   if (!ctx) throw new Error("Could not create the export canvas.");
 
@@ -313,7 +330,14 @@ async function exportWithMediaRecorder({ media, kept, onProgress, signal }: Expo
     recorder.stop();
     await stopped;
     onProgress(1);
-    return { blob: new Blob(chunks, { type: "video/webm" }), extension: "webm", durationSec: total, path: "mediarecorder" };
+    return {
+      blob: new Blob(chunks, { type: "video/webm" }),
+      extension: "webm",
+      durationSec: total,
+      path: "mediarecorder",
+      width: canvas.width,
+      height: canvas.height,
+    };
   } catch (error) {
     if (recorder.state !== "inactive") recorder.stop();
     throw signal.aborted ? new ExportCancelled() : error;
