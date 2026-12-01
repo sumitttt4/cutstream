@@ -8,6 +8,7 @@ import rulesShot from "@/assets/landing/rules.jpg";
 import timelineShot from "@/assets/landing/timeline.jpg";
 import { WaveformShader } from "@/components/landing/waveform-shader";
 import { FREE_EXPORTS, FREE_MAX_HEIGHT } from "@/lib/billing/quota";
+import { LEGAL_LINKS } from "@/components/legal-page";
 import { buttonLinkProps } from "@/components/ui/button";
 
 /*
@@ -552,7 +553,7 @@ function ClosingCta() {
 function Footer() {
   return (
     <footer className="landing-corners overflow-hidden border-t border-hairline">
-      <div className="grid gap-10 px-5 py-12 sm:grid-cols-[1.4fr_1fr_1fr] sm:px-16">
+      <div className="grid gap-10 px-5 py-12 sm:grid-cols-[1.4fr_1fr_1fr_1fr] sm:px-16">
         <div className="flex flex-col gap-3">
           <Logo />
           <p className="max-w-xs text-sm leading-6 text-muted-foreground">
@@ -573,6 +574,7 @@ function Footer() {
             { label: "FAQ", href: "#faq" },
           ]}
         />
+        <FooterColumn title="Legal" links={[...LEGAL_LINKS]} />
       </div>
       <p className="landing-wordmark px-3 pb-2 text-center" aria-hidden>
         CutStream

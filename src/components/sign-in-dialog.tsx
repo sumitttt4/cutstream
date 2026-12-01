@@ -51,7 +51,25 @@ export function SignInDialog() {
         </Button>
       </div>
       <p className="text-xs leading-5 text-muted-foreground">
-        Your take is saved in this browser and reopens after you sign in.
+        Your take is saved in this browser and reopens after you sign in. By continuing you agree to the{" "}
+        <a
+          href="/terms"
+          target="_blank"
+          rel="noopener"
+          className="text-ink underline decoration-white/30 underline-offset-2"
+        >
+          Terms
+        </a>{" "}
+        and{" "}
+        <a
+          href="/privacy"
+          target="_blank"
+          rel="noopener"
+          className="text-ink underline decoration-white/30 underline-offset-2"
+        >
+          Privacy policy
+        </a>
+        .
       </p>
     </StudioDialog>
   );
