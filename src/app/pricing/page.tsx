@@ -54,7 +54,7 @@ export default function PricingPage() {
             <span className="h-3 w-3 rounded-[4px] bg-accent" aria-hidden />
             <span className="text-[15px] font-bold tracking-[-0.02em]">CutStream</span>
           </Link>
-          <Link href="/" className="studio-button studio-button-secondary">
+          <Link href="/studio" className="studio-button studio-button-secondary">
             Open the studio
           </Link>
         </header>
@@ -77,7 +77,7 @@ export default function PricingPage() {
               <p className="text-sm text-muted">Forever. Sign in only when you export.</p>
             </div>
             <PlanList items={FREE} />
-            <Link href="/" className="studio-button studio-button-secondary mt-auto w-full">
+            <Link href="/studio" className="studio-button studio-button-secondary mt-auto w-full">
               Start recording
             </Link>
           </article>

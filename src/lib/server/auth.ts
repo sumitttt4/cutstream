@@ -33,7 +33,7 @@ function createAuth(env: ServerEnv) {
               authenticatedUsersOnly: true,
               theme: "dark",
             }),
-            portal({ returnUrl: "/", theme: "dark" }),
+            portal({ returnUrl: "/studio", theme: "dark" }),
             webhooks({
               secret: env.polar.webhookSecret,
               onOrderPaid: async (payload) => {
