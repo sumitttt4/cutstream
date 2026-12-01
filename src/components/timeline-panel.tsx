@@ -92,7 +92,7 @@ export function TimelinePanel({ onSeek, onScrubStart }: { onSeek: (time: number)
       : { x, cutId: null, label: formatElapsed(time * 1000) };
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
       <div ref={wrapRef} className="relative h-28 w-full select-none rounded-panel border border-hairline bg-surface">
         <canvas
           ref={canvasRef}

@@ -41,8 +41,8 @@ export function LiveControlBar({
   const manualOpen = live?.manualOpenAt != null;
 
   return (
-    <section aria-label="Live cuts" className="border-t border-hairline px-4 py-3 sm:px-5">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-3">
+    <section aria-label="Live cuts" className="border-t border-hairline px-4 py-4 sm:px-6">
+      <div className="mx-auto flex w-full max-w-[min(100%,calc((100dvh-21rem)*16/9))] flex-col gap-3.5">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <button

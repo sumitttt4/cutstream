@@ -358,7 +358,7 @@ export function StudioShell() {
           ) : null}
         </>
       )}
-      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline px-4 py-2.5 font-mono text-xs tabular-nums text-muted sm:px-5">
+      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline px-4 py-2.5 font-mono text-xs tabular-nums text-muted sm:px-6">
         <p>
           {resources.liveTracks} live tracks · {resources.audioContexts} audio contexts
         </p>

@@ -30,10 +30,10 @@ export function CutListPanel({ onJump }: { onJump: (time: number) => void }) {
   return (
     <section className="flex min-h-0 flex-col gap-3" aria-label="Cut list">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-sm font-medium">
+        <h2 className="text-sm font-semibold tracking-[-0.01em]">
           Cuts <span className="font-mono text-xs tabular-nums text-muted">{active}/{cutList.cuts.length}</span>
         </h2>
-        <div className="flex gap-3 text-xs">
+        <div className="flex gap-4 text-xs font-semibold">
           <button
             type="button"
             className="studio-link h-8 disabled:opacity-40"

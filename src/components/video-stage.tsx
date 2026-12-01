@@ -43,7 +43,7 @@ export function VideoStage({
     .join(" · ");
 
   return (
-    <div className="flex min-h-0 flex-1 items-center justify-center px-4 py-4 sm:px-5">
+    <div className="flex min-h-0 flex-1 items-center justify-center px-4 py-5 sm:px-6">
       <div className="flex w-full max-w-[min(100%,calc((100dvh-21rem)*16/9))] flex-col gap-3">
         <div className="relative aspect-video overflow-hidden rounded-panel border border-hairline bg-black">
           <video
