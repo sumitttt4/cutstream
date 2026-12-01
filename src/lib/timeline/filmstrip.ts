@@ -71,6 +71,10 @@ export async function loadFilmstrip(
     let lastPublish = 0;
     for await (const wrapped of sink.canvasesAtTimestamps(times)) {
       if (signal.aborted) break;
+      // Yield to the browser between thumbnails so zooming or playback that
+      // starts while the strip is still loading never waits on decode work.
+      await idle();
+      if (signal.aborted) break;
       if (wrapped) strip.frames[index] = await enhance(wrapped.canvas);
       index += 1;
       const now = performance.now();
@@ -86,6 +90,13 @@ export async function loadFilmstrip(
   } finally {
     input.dispose();
   }
+}
+
+function idle(): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof requestIdleCallback === "function") requestIdleCallback(() => resolve(), { timeout: 100 });
+    else setTimeout(resolve, 0);
+  });
 }
 
 /** Measures a frame's brightness and bakes an exposure lift into the bitmap once. */
