@@ -1,19 +1,47 @@
 "use client";
 
-import { AudioLines, Film, Scissors } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import type { ComponentType } from "react";
+import {
+  AudioLines,
+  ChevronLeft,
+  ChevronRight,
+  Film,
+  LocateFixed,
+  Maximize2,
+  Scissors,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ComponentType, CSSProperties } from "react";
 import { formatElapsed } from "@/lib/format-elapsed";
+import { buildPeakPyramid } from "@/lib/timeline/peaks";
+import {
+  centerOn,
+  clampView,
+  fitView,
+  followTarget,
+  frameRange,
+  panBy,
+  spanForFraction,
+  stepView,
+  timeToX,
+  xToTime,
+  zoomAt,
+  zoomFraction,
+  type View,
+} from "@/lib/timeline/viewport";
 import {
   LANES,
+  MINIMAP_HEIGHT,
   RULER_HEIGHT,
   TIMELINE_HEIGHT,
+  drawMinimap,
   drawTimelineOverlay,
   drawTimelineStatic,
   hitTest,
   type TimelineLane,
 } from "@/lib/timeline/waveform-renderer";
-import type { CutReason, CutSpan } from "@/lib/types";
+import type { CutReason } from "@/lib/types";
 import { useStudioStore } from "@/store/use-studio-store";
 
 const REASON: Record<CutReason, string> = {
@@ -23,23 +51,33 @@ const REASON: Record<CutReason, string> = {
   manual: "Manual cut",
 };
 
-const LANE_META: Record<TimelineLane, { label: string; icon: ComponentType<{ size?: number; "aria-hidden"?: boolean }> }> = {
+const LANE_META: Record<
+  TimelineLane,
+  { label: string; icon: ComponentType<{ size?: number; "aria-hidden"?: boolean }> }
+> = {
   cuts: { label: "Cuts", icon: Scissors },
   take: { label: "Take", icon: Film },
   audio: { label: "Audio", icon: AudioLines },
 };
 
-interface Hover {
-  x: number;
-  label: string;
-  cutId: string | null;
-}
+const BUTTON_ZOOM = 1.6;
+const WHEEL_ZOOM_RATE = 0.0022;
+const EDGE_HANDLE_PX = 7;
+
+type MinimapDrag = { mode: "pan" | "left" | "right"; offset: number } | null;
 
 /**
- * Multitrack timeline. Two stacked canvases: a static layer (ruler, lanes,
- * clips, waveform) redrawn only when the edit changes, and an overlay that
- * redraws just the playhead every frame from a store subscription, outside
- * React rendering.
+ * Zoomable multitrack timeline.
+ *
+ * Rendering: a static canvas (ruler, lanes, clips, waveform for the visible
+ * range) redrawn when the edit or the view changes, and an overlay canvas
+ * (playhead, mark, hover line) redrawn per frame. Both share one rAF.
+ * Waveform peaks come from a multi-resolution table, so any zoom level reads
+ * only a few cells per bar.
+ *
+ * Motion: button/fit/follow/minimap-jump zooms animate with a retargetable
+ * exponential approach (interruptions blend, never restart). Wheel, pinch,
+ * slider and drags track input directly. Keyboard zooms are instant.
  */
 export function TimelinePanel({
   onSeek,
@@ -58,17 +96,65 @@ export function TimelinePanel({
   const wrapRef = useRef<HTMLDivElement>(null);
   const staticRef = useRef<HTMLCanvasElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
-  const scrubbing = useRef(false);
+  const minimapRef = useRef<HTMLCanvasElement>(null);
+  const brushRef = useRef<HTMLDivElement>(null);
+  const sliderRef = useRef<HTMLInputElement>(null);
+  const zoomLabelRef = useRef<HTMLSpanElement>(null);
+  const zoomInRef = useRef<HTMLButtonElement>(null);
+  const zoomOutRef = useRef<HTMLButtonElement>(null);
+
   const [width, setWidth] = useState(0);
-  const [hover, setHover] = useState<Hover | null>(null);
-  const [fonts, setFonts] = useState({ sans: "sans-serif", mono: "monospace" });
+  const [fonts, setFonts] = useState({ sans: "sans-serif", num: "sans-serif" });
+  const [hoverCut, setHoverCut] = useState<{ id: string; x: number; label: string } | null>(null);
+  const [follow, setFollow] = useState(true);
+
+  const rawSec = cutList?.rawSec ?? 0;
+  const pyramid = useMemo(() => buildPeakPyramid(review?.audioEnvelope ?? []), [review?.audioEnvelope]);
+
+  // Mutable render state lives in refs so per-frame work never re-renders React.
+  const viewRef = useRef<View>({ start: 0, end: 0 });
+  const targetRef = useRef<View | null>(null);
+  const hoverXRef = useRef<number | null>(null);
+  const followRef = useRef(true);
+  const rafRef = useRef(0);
+  const lastFrameRef = useRef(0);
+  const staticDirtyRef = useRef(true);
+  const minimapDirtyRef = useRef(true);
+  const reducedMotion = useRef(false);
+  const sceneRef = useRef({
+    rawSec,
+    width,
+    fonts,
+    pyramid,
+    cutList,
+    review,
+    hoverCutId: null as string | null,
+  });
+
+  useEffect(() => {
+    sceneRef.current = { rawSec, width, fonts, pyramid, cutList, review, hoverCutId: hoverCut?.id ?? null };
+  });
+
+  useEffect(() => {
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    reducedMotion.current = query.matches;
+    const onChange = () => {
+      reducedMotion.current = query.matches;
+    };
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+
+  useEffect(() => {
+    followRef.current = follow;
+  }, [follow]);
 
   useEffect(() => {
     const css = getComputedStyle(document.body);
     const sans = css.getPropertyValue("--font-manrope").trim();
-    const mono = css.getPropertyValue("--font-inter").trim();
+    const num = css.getPropertyValue("--font-inter").trim();
     const id = requestAnimationFrame(() =>
-      setFonts({ sans: sans || "sans-serif", mono: mono || "monospace" }),
+      setFonts({ sans: sans || "sans-serif", num: num || "sans-serif" }),
     );
     return () => cancelAnimationFrame(id);
   }, []);
@@ -83,110 +169,375 @@ export function TimelinePanel({
     return () => observer.disconnect();
   }, []);
 
-  // Static layer: only on edit / size / hover changes.
-  useEffect(() => {
-    const canvas = staticRef.current;
-    if (!canvas || !review || !cutList || width === 0) return;
-    const dpr = window.devicePixelRatio || 1;
-    sizeCanvas(canvas, width, TIMELINE_HEIGHT, dpr);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    const raf = requestAnimationFrame(() =>
-      drawTimelineStatic(ctx, {
-        width,
-        height: TIMELINE_HEIGHT,
-        dpr,
-        audioEnvelope: review.audioEnvelope,
-        hopSec: review.manifest.hopSec,
-        rawSec: cutList.rawSec,
-        cuts: cutList.cuts,
-        kept: cutList.kept,
-        hoverCutId: hover?.cutId ?? null,
-        sansFont: fonts.sans,
-        numFont: fonts.mono,
-      }),
-    );
-    return () => cancelAnimationFrame(raf);
-  }, [review, cutList, width, hover?.cutId, fonts]);
+  // The frame function lives in a ref and is reached through a stable `tick`, so
+  // the loop can reschedule itself without a self-referencing callback.
+  const frameRef = useRef<((now: number) => void) | null>(null);
+  const tick = useCallback((now: number) => frameRef.current?.(now), []);
 
-  // Overlay layer: playhead + mark, drawn at most once per frame from the store.
+  /** One rAF does everything: animation step, static (if dirty), overlay, chrome. */
+  useEffect(() => {
+    frameRef.current = (now: number) => {
+      rafRef.current = 0;
+      const scene = sceneRef.current;
+      const { width: w, rawSec: raw } = scene;
+      if (w <= 0 || raw <= 0 || !scene.cutList || !scene.review) return;
+      const dpr = window.devicePixelRatio || 1;
+
+      let animating = false;
+      const target = targetRef.current;
+      if (target) {
+        const dt = lastFrameRef.current ? Math.min(64, now - lastFrameRef.current) : 16;
+        const step = stepView(viewRef.current, target, dt, w);
+        viewRef.current = step.view;
+        staticDirtyRef.current = true;
+        if (step.done) targetRef.current = null;
+        else animating = true;
+      }
+      lastFrameRef.current = animating ? now : 0;
+      const view = viewRef.current;
+
+      if (staticDirtyRef.current) {
+        staticDirtyRef.current = false;
+        const ctx = prepare(staticRef.current, w, TIMELINE_HEIGHT, dpr);
+        if (ctx) {
+          drawTimelineStatic(ctx, {
+            width: w,
+            height: TIMELINE_HEIGHT,
+            dpr,
+            view,
+            peaks: scene.pyramid,
+            hopSec: scene.review.manifest.hopSec,
+            rawSec: raw,
+            cuts: scene.cutList.cuts,
+            kept: scene.cutList.kept,
+            hoverCutId: scene.hoverCutId,
+            sansFont: scene.fonts.sans,
+            numFont: scene.fonts.num,
+          });
+        }
+      }
+
+      if (minimapDirtyRef.current) {
+        minimapDirtyRef.current = false;
+        const ctx = prepare(minimapRef.current, w, MINIMAP_HEIGHT, dpr);
+        if (ctx) {
+          drawMinimap(ctx, {
+            width: w,
+            height: MINIMAP_HEIGHT,
+            dpr,
+            rawSec: raw,
+            peaks: scene.pyramid,
+            hopSec: scene.review.manifest.hopSec,
+            cuts: scene.cutList.cuts,
+            kept: scene.cutList.kept,
+          });
+        }
+      }
+
+      const state = useStudioStore.getState();
+      const overlayCtx = prepare(overlayRef.current, w, TIMELINE_HEIGHT, dpr);
+      if (overlayCtx) {
+        drawTimelineOverlay(overlayCtx, {
+          width: w,
+          height: TIMELINE_HEIGHT,
+          dpr,
+          view,
+          playhead: state.currentTime,
+          markIn: state.markIn,
+          hoverX: hoverXRef.current,
+          numFont: scene.fonts.num,
+        });
+      }
+
+      // Chrome: brush, slider and readout, updated imperatively.
+      const brush = brushRef.current;
+      if (brush) {
+        brush.style.left = `${(view.start / raw) * 100}%`;
+        brush.style.width = `${((view.end - view.start) / raw) * 100}%`;
+      }
+      const fraction = zoomFraction(view, raw, w);
+      const slider = sliderRef.current;
+      if (slider) {
+        if (document.activeElement !== slider) slider.value = String(fraction);
+        slider.style.setProperty("--p", String(fraction));
+      }
+      if (zoomLabelRef.current) {
+        const ratio = raw / Math.max(1e-9, view.end - view.start);
+        zoomLabelRef.current.textContent = `${ratio < 10 ? ratio.toFixed(1) : Math.round(ratio)}×`;
+      }
+      if (zoomOutRef.current) zoomOutRef.current.disabled = fraction <= 0.001;
+      if (zoomInRef.current) zoomInRef.current.disabled = fraction >= 0.999;
+
+      if (animating) rafRef.current = requestAnimationFrame(tick);
+    };
+  }, [tick]);
+
+  const schedule = useCallback(() => {
+    if (!rafRef.current) rafRef.current = requestAnimationFrame(tick);
+  }, [tick]);
+
+  /** The view an input should build on: the animation's destination if one is running. */
+  const baseView = useCallback(() => targetRef.current ?? viewRef.current, []);
+
+  /** Moves the view. Animated changes retarget smoothly; direct ones apply now. */
+  const setView = useCallback(
+    (next: View, animate: boolean) => {
+      const { rawSec: raw, width: w } = sceneRef.current;
+      const clamped = clampView(next, raw, w);
+      if (animate && !reducedMotion.current) {
+        targetRef.current = clamped;
+      } else {
+        targetRef.current = null;
+        viewRef.current = clamped;
+      }
+      staticDirtyRef.current = true;
+      schedule();
+    },
+    [schedule],
+  );
+
+  // New take: fit the whole take.
+  useEffect(() => {
+    viewRef.current = fitView(rawSec);
+    targetRef.current = null;
+    staticDirtyRef.current = true;
+    minimapDirtyRef.current = true;
+    schedule();
+  }, [review?.mediaUrl, rawSec, schedule]);
+
+  // Edits, size, fonts: redraw static + minimap. Runs after the scene ref effect.
+  useEffect(() => {
+    viewRef.current = clampView(viewRef.current, rawSec, width);
+    staticDirtyRef.current = true;
+    minimapDirtyRef.current = true;
+    schedule();
+  }, [cutList, width, fonts, pyramid, rawSec, schedule]);
+
+  useEffect(() => {
+    staticDirtyRef.current = true;
+    schedule();
+  }, [hoverCut?.id, schedule]);
+
+  // Playhead + mark from the store, outside React; follow pages the view.
+  useEffect(() => {
+    return useStudioStore.subscribe((state, previous) => {
+      if (state.currentTime === previous.currentTime && state.markIn === previous.markIn) return;
+      if (followRef.current && state.playing) {
+        const { rawSec: raw, width: w } = sceneRef.current;
+        const next = followTarget(baseView(), state.currentTime, raw, w);
+        if (next) setView(next, true);
+      }
+      schedule();
+    });
+  }, [baseView, schedule, setView]);
+
+  useEffect(() => () => cancelAnimationFrame(rafRef.current), []);
+
+  const zoomBy = useCallback(
+    (factor: number, animate: boolean, anchorX?: number) => {
+      const { rawSec: raw, width: w } = sceneRef.current;
+      const base = baseView();
+      const playX = timeToX(base, w, useStudioStore.getState().currentTime);
+      const anchor = anchorX ?? (playX >= 0 && playX <= w ? playX : w / 2);
+      setView(zoomAt(base, factor, anchor, raw, w), animate);
+    },
+    [baseView, setView],
+  );
+
+  const fit = useCallback(
+    (animate: boolean) => setView(fitView(sceneRef.current.rawSec), animate),
+    [setView],
+  );
+
+  /** Seeks to the previous/next cut and brings it into view. */
+  const jumpCut = useCallback(
+    (direction: -1 | 1) => {
+      const state = useStudioStore.getState();
+      const cuts = state.cutList?.cuts ?? [];
+      const t = state.currentTime;
+      const target =
+        direction > 0
+          ? cuts.find((cut) => cut.start > t + 0.05)
+          : [...cuts].reverse().find((cut) => cut.start < t - 0.05);
+      if (!target) return;
+      onSeek(target.start);
+      const { rawSec: raw, width: w } = sceneRef.current;
+      const view = baseView();
+      if (target.start < view.start || target.start > view.end)
+        setView(centerOn(view, target.start, raw, w), true);
+    },
+    [baseView, onSeek, setView],
+  );
+
+  // Wheel: Ctrl/⌘ or trackpad pinch zooms at the cursor; horizontal or Shift pans.
   useEffect(() => {
     const canvas = overlayRef.current;
-    if (!canvas || width === 0) return;
-    const dpr = window.devicePixelRatio || 1;
-    sizeCanvas(canvas, width, TIMELINE_HEIGHT, dpr);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-
-    let raf = 0;
-    const paint = () => {
-      raf = 0;
-      const state = useStudioStore.getState();
-      drawTimelineOverlay(ctx, {
-        width,
-        height: TIMELINE_HEIGHT,
-        dpr,
-        rawSec: state.cutList?.rawSec ?? 0,
-        playhead: state.currentTime,
-        markIn: state.markIn,
-      });
-    };
-    const schedule = () => {
-      if (!raf) raf = requestAnimationFrame(paint);
-    };
-    schedule();
-    const unsubscribe = useStudioStore.subscribe((state, previous) => {
-      if (
-        state.currentTime !== previous.currentTime ||
-        state.markIn !== previous.markIn ||
-        state.cutList?.rawSec !== previous.cutList?.rawSec
-      ) {
-        schedule();
+    if (!canvas) return;
+    const onWheel = (event: WheelEvent) => {
+      const { rawSec: raw, width: w } = sceneRef.current;
+      if (raw <= 0 || w <= 0) return;
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? w : 1;
+      const rect = canvas.getBoundingClientRect();
+      const x = event.clientX - rect.left;
+      if (event.ctrlKey || event.metaKey) {
+        event.preventDefault();
+        setView(zoomAt(baseView(), Math.exp(-event.deltaY * unit * WHEEL_ZOOM_RATE), x, raw, w), false);
+        return;
       }
-    });
-    return () => {
-      unsubscribe();
-      cancelAnimationFrame(raf);
+      const view = baseView();
+      const zoomed = view.end - view.start < raw - 1e-6;
+      let dx = event.deltaX * unit;
+      if (event.shiftKey && dx === 0) dx = event.deltaY * unit;
+      if (dx === 0 && zoomed) dx = event.deltaY * unit;
+      if (dx === 0 || !zoomed) return;
+      event.preventDefault();
+      setView(panBy(view, dx, raw, w), false);
     };
-  }, [width]);
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+    return () => canvas.removeEventListener("wheel", onWheel);
+  }, [baseView, setView, review]);
+
+  // Keyboard: instant (no animation for keyboard-initiated actions).
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (useStudioStore.getState().exportState.status === "running") return;
+      if (event.metaKey || event.ctrlKey || event.altKey || isTypingTarget(event.target)) return;
+      if (event.key === "=" || event.key === "+") {
+        event.preventDefault();
+        zoomBy(BUTTON_ZOOM, false);
+      } else if (event.key === "-" || event.key === "_") {
+        event.preventDefault();
+        zoomBy(1 / BUTTON_ZOOM, false);
+      } else if (event.key === "\\") {
+        event.preventDefault();
+        fit(false);
+      } else if (event.key === "[") {
+        event.preventDefault();
+        jumpCut(-1);
+      } else if (event.key === "]") {
+        event.preventDefault();
+        jumpCut(1);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [fit, jumpCut, zoomBy]);
+
+  // Pointer state for scrub + two-finger pinch on the overlay.
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const scrubbing = useRef(false);
+  const pinch = useRef<{ dist: number; mid: number } | null>(null);
+  const minimapDrag = useRef<MinimapDrag>(null);
 
   if (!review || !cutList) return null;
 
-  const locate = (event: React.PointerEvent<HTMLElement>) => {
+  const local = (event: React.PointerEvent<HTMLElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
-    const x = event.clientX - rect.left;
-    const y = event.clientY - rect.top;
-    return { x, rect, hit: hitTest(x, y, rect.width, cutList.rawSec, cutList.cuts) };
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top, w: rect.width };
   };
 
-  const describe = (x: number, cut: CutSpan | null, time: number): Hover =>
-    cut
-      ? {
-          x,
-          cutId: cut.id,
-          label: `${REASON[cut.reason]} · ${formatElapsed(cut.start * 1000)}–${formatElapsed(cut.end * 1000)} · ${
-            cut.active ? "click to restore" : "restored, click to cut"
-          }`,
-        }
-      : { x, cutId: null, label: formatElapsed(time * 1000) };
+  const pinchState = () => {
+    const [a, b] = [...pointers.current.values()];
+    if (!a || !b) return null;
+    return { dist: Math.hypot(a.x - b.x, a.y - b.y), mid: (a.x + b.x) / 2 };
+  };
+
+  const minimapTime = (event: React.PointerEvent<HTMLElement>) => {
+    const { x, w } = local(event);
+    return Math.max(0, Math.min(rawSec, (x / Math.max(1, w)) * rawSec));
+  };
 
   return (
     <div className="flex flex-col overflow-hidden rounded-panel border border-hairline bg-surface">
-      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1 border-b border-hairline px-3 py-2">
-        <p className="text-xs font-semibold text-muted">Timeline</p>
-        <dl className="flex flex-wrap gap-x-4 gap-y-1 font-num text-xs tabular-nums">
-          <Stat label="Raw" value={formatElapsed(cutList.rawSec * 1000)} />
-          <Stat label="Final edited" value={formatElapsed(cutList.finalSec * 1000)} />
-          <Stat
-            label="Time saved"
-            value={`${formatElapsed(cutList.savedSec * 1000)}${
-              cutList.rawSec > 0 ? ` · ${Math.round((cutList.savedSec / cutList.rawSec) * 100)}%` : ""
-            }`}
-            accent
+      {/* Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-hairline px-3 py-2">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            className="studio-chip studio-chip-icon"
+            onClick={() => jumpCut(-1)}
+            aria-label="Previous cut"
+            title="Previous cut ( [ )"
+          >
+            <ChevronLeft size={14} aria-hidden />
+          </button>
+          <button
+            type="button"
+            className="studio-chip studio-chip-icon"
+            onClick={() => jumpCut(1)}
+            aria-label="Next cut"
+            title="Next cut ( ] )"
+          >
+            <ChevronRight size={14} aria-hidden />
+          </button>
+          <button
+            type="button"
+            className="studio-chip h-7 px-2"
+            aria-pressed={follow}
+            onClick={() => setFollow((value) => !value)}
+            title="Keep the playhead in view during playback"
+          >
+            <LocateFixed size={12} aria-hidden />
+            Follow
+          </button>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <button
+            ref={zoomOutRef}
+            type="button"
+            className="studio-chip studio-chip-icon"
+            onClick={() => zoomBy(1 / BUTTON_ZOOM, true)}
+            aria-label="Zoom out"
+            title="Zoom out ( − )"
+          >
+            <ZoomOut size={14} aria-hidden />
+          </button>
+          <input
+            ref={sliderRef}
+            type="range"
+            className="studio-range w-20 sm:w-28"
+            min={0}
+            max={1}
+            step={0.001}
+            defaultValue={0}
+            aria-label="Timeline zoom"
+            style={{ "--p": 0, "--tick": 0 } as CSSProperties}
+            onChange={(event) => {
+              const { rawSec: raw, width: w } = sceneRef.current;
+              const span = spanForFraction(Number(event.target.value), raw, w);
+              const base = baseView();
+              const t = useStudioStore.getState().currentTime;
+              const anchor = t >= base.start && t <= base.end ? t : (base.start + base.end) / 2;
+              const fraction = (anchor - base.start) / Math.max(1e-9, base.end - base.start);
+              setView({ start: anchor - fraction * span, end: anchor + (1 - fraction) * span }, false);
+            }}
           />
-        </dl>
+          <button
+            ref={zoomInRef}
+            type="button"
+            className="studio-chip studio-chip-icon"
+            onClick={() => zoomBy(BUTTON_ZOOM, true)}
+            aria-label="Zoom in"
+            title="Zoom in ( + )"
+          >
+            <ZoomIn size={14} aria-hidden />
+          </button>
+          <span ref={zoomLabelRef} className="font-num w-9 text-right text-[11px] tabular-nums text-muted">
+            1.0×
+          </span>
+          <button
+            type="button"
+            className="studio-chip h-7 px-2"
+            onClick={() => fit(true)}
+            title="Fit the whole take ( \ )"
+          >
+            <Maximize2 size={12} aria-hidden />
+            Fit
+          </button>
+        </div>
       </div>
 
+      {/* Lanes */}
       <div className="flex">
         <ul
           className="relative w-9 shrink-0 border-r border-hairline sm:w-[92px]"
@@ -207,69 +558,229 @@ export function TimelinePanel({
               </li>
             );
           })}
-          <li className="absolute inset-x-0 top-0 border-b border-hairline" style={{ height: RULER_HEIGHT }} />
+          <li
+            className="absolute inset-x-0 top-0 border-b border-hairline"
+            style={{ height: RULER_HEIGHT }}
+          />
         </ul>
 
-        <div ref={wrapRef} className="relative min-w-0 flex-1 select-none px-2" style={{ height: TIMELINE_HEIGHT }}>
-          <div className="relative h-full w-full">
+        <div className="relative min-w-0 flex-1 select-none px-2" style={{ height: TIMELINE_HEIGHT }}>
+          <div ref={wrapRef} className="relative h-full w-full">
             <canvas ref={staticRef} className="absolute inset-0 h-full w-full" aria-hidden />
             <canvas
               ref={overlayRef}
-              className={`absolute inset-0 h-full w-full touch-none ${busy ? "pointer-events-none opacity-60" : "cursor-pointer"}`}
+              className={`absolute inset-0 h-full w-full touch-none ${
+                busy ? "pointer-events-none opacity-60" : hoverCut ? "cursor-pointer" : "cursor-crosshair"
+              }`}
               role="img"
-              aria-label="Timeline. Click a clip in the Cuts lane to restore or re-cut it; drag anywhere else to scrub."
+              aria-label="Timeline. Click a clip in the Cuts lane to restore or re-cut; drag to scrub; Ctrl or Cmd plus scroll to zoom."
               onPointerDown={(event) => {
-                const { hit } = locate(event);
+                const { x, y, w } = local(event);
+                pointers.current.set(event.pointerId, { x, y });
+                event.currentTarget.setPointerCapture(event.pointerId);
+                if (pointers.current.size === 2) {
+                  scrubbing.current = false;
+                  pinch.current = pinchState();
+                  return;
+                }
+                const hit = hitTest(x, y, w, viewRef.current, cutList.cuts);
                 if (hit.kind === "cut") {
                   toggleCut(hit.cut.id);
                   return;
                 }
                 scrubbing.current = true;
-                event.currentTarget.setPointerCapture(event.pointerId);
                 onScrubStart();
                 onSeek(hit.time);
               }}
+              onDoubleClick={(event) => {
+                // Double-click the Take/Audio lanes: frame the cut or clip under the pointer.
+                const rect = event.currentTarget.getBoundingClientRect();
+                const x = event.clientX - rect.left;
+                const y = event.clientY - rect.top;
+                const hit = hitTest(x, y, rect.width, viewRef.current, cutList.cuts);
+                if (hit.kind === "cut") return;
+                const t = hit.time;
+                const span =
+                  cutList.cuts.find((cut) => cut.active && t >= cut.start && t <= cut.end) ??
+                  cutList.kept.find((kept) => t >= kept.start && t <= kept.end);
+                if (span) setView(frameRange(span.start, span.end, rawSec, rect.width), true);
+              }}
               onPointerMove={(event) => {
-                const { x, rect, hit } = locate(event);
-                if (scrubbing.current) {
-                  onScrub(Math.max(0, Math.min(1, x / rect.width)) * cutList.rawSec);
+                const { x, y, w } = local(event);
+                if (pointers.current.has(event.pointerId)) pointers.current.set(event.pointerId, { x, y });
+
+                if (pinch.current && pointers.current.size >= 2) {
+                  const next = pinchState();
+                  if (next && pinch.current.dist > 0) {
+                    const zoomed = zoomAt(
+                      viewRef.current,
+                      next.dist / pinch.current.dist,
+                      next.mid,
+                      rawSec,
+                      w,
+                    );
+                    setView(panBy(zoomed, pinch.current.mid - next.mid, rawSec, w), false);
+                    pinch.current = next;
+                  }
+                  return;
                 }
-                setHover(describe(x, hit.kind === "cut" ? hit.cut : null, hit.kind === "scrub" ? hit.time : 0));
+
+                const view = viewRef.current;
+                if (scrubbing.current) onScrub(Math.max(0, Math.min(rawSec, xToTime(view, w, x))));
+
+                hoverXRef.current = x;
+                const hit = hitTest(x, y, w, view, cutList.cuts);
+                if (hit.kind === "cut") {
+                  const cut = hit.cut;
+                  const label = `${REASON[cut.reason]} · ${formatElapsed(cut.start * 1000)}–${formatElapsed(cut.end * 1000)} · ${
+                    cut.active ? "click to restore" : "restored, click to cut"
+                  }`;
+                  setHoverCut((current) =>
+                    current?.id === cut.id && Math.abs(current.x - x) < 1
+                      ? current
+                      : { id: cut.id, x, label },
+                  );
+                } else if (hoverCut) {
+                  setHoverCut(null);
+                }
+                schedule();
               }}
               onPointerUp={(event) => {
+                pointers.current.delete(event.pointerId);
+                if (pointers.current.size < 2) pinch.current = null;
                 if (!scrubbing.current) return;
                 scrubbing.current = false;
-                const { x, rect } = locate(event);
-                onSeek(Math.max(0, Math.min(1, x / rect.width)) * cutList.rawSec);
+                const { x, w } = local(event);
+                onSeek(Math.max(0, Math.min(rawSec, xToTime(viewRef.current, w, x))));
               }}
-              onPointerCancel={() => {
+              onPointerCancel={(event) => {
+                pointers.current.delete(event.pointerId);
+                pinch.current = null;
                 scrubbing.current = false;
               }}
-              onPointerLeave={() => setHover(null)}
+              onPointerLeave={() => {
+                hoverXRef.current = null;
+                setHoverCut(null);
+                schedule();
+              }}
             />
-            {hover ? (
+            {hoverCut ? (
               <p
                 className="pointer-events-none absolute bottom-1.5 z-10 whitespace-nowrap rounded-[8px] border border-control-line bg-raised px-2 py-1 font-num text-[11px] tabular-nums text-ink shadow-[0_8px_24px_rgba(0,0,0,0.5)]"
                 style={{
-                  left: Math.max(0, Math.min(hover.x, width - 8)),
-                  transform: hover.x > width / 2 ? "translateX(-100%)" : undefined,
+                  left: Math.max(0, Math.min(hoverCut.x, width - 8)),
+                  transform: hoverCut.x > width / 2 ? "translateX(-100%)" : undefined,
                 }}
               >
-                {hover.label}
+                {hoverCut.label}
               </p>
             ) : null}
           </div>
         </div>
       </div>
+
+      {/* Minimap: the whole take with a draggable viewport window */}
+      <div className="flex border-t border-hairline">
+        <div className="w-9 shrink-0 border-r border-hairline sm:w-[92px]" aria-hidden />
+        <div className="min-w-0 flex-1 px-2 py-2">
+          <div
+            className="relative touch-none select-none"
+            style={{ height: MINIMAP_HEIGHT }}
+            aria-label="Overview. Drag the window to pan, its edges to zoom, or click to jump."
+            role="group"
+            onPointerDown={(event) => {
+              const brush = brushRef.current?.getBoundingClientRect();
+              const t = minimapTime(event);
+              const view = baseView();
+              event.currentTarget.setPointerCapture(event.pointerId);
+              if (
+                brush &&
+                event.clientX >= brush.left - EDGE_HANDLE_PX &&
+                event.clientX <= brush.right + EDGE_HANDLE_PX
+              ) {
+                const mode =
+                  event.clientX <= brush.left + EDGE_HANDLE_PX
+                    ? "left"
+                    : event.clientX >= brush.right - EDGE_HANDLE_PX
+                      ? "right"
+                      : "pan";
+                minimapDrag.current = { mode, offset: t - view.start };
+                return;
+              }
+              // Jump: centre the view on the clicked time, then keep dragging from there.
+              setView(centerOn(view, t, rawSec, width), true);
+              minimapDrag.current = { mode: "pan", offset: (view.end - view.start) / 2 };
+            }}
+            onPointerMove={(event) => {
+              const drag = minimapDrag.current;
+              if (!drag) return;
+              const t = minimapTime(event);
+              const view = baseView();
+              if (drag.mode === "pan") {
+                const span = view.end - view.start;
+                setView({ start: t - drag.offset, end: t - drag.offset + span }, false);
+              } else if (drag.mode === "left") {
+                setView({ start: Math.min(t, view.end - 0.05), end: view.end }, false);
+              } else {
+                setView({ start: view.start, end: Math.max(t, view.start + 0.05) }, false);
+              }
+            }}
+            onPointerUp={() => {
+              minimapDrag.current = null;
+            }}
+            onPointerCancel={() => {
+              minimapDrag.current = null;
+            }}
+          >
+            <canvas ref={minimapRef} className="absolute inset-0 h-full w-full" aria-hidden />
+            <div
+              ref={brushRef}
+              className="timeline-brush absolute inset-y-0 cursor-grab active:cursor-grabbing"
+              aria-hidden
+            >
+              <span className="timeline-brush-handle left-0" />
+              <span className="timeline-brush-handle right-0" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Footer: stats + gesture hints */}
+      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1 border-t border-hairline px-3 py-2">
+        <dl className="flex flex-wrap gap-x-4 gap-y-1 font-num text-xs tabular-nums">
+          <Stat label="Raw" value={formatElapsed(cutList.rawSec * 1000)} />
+          <Stat label="Final edited" value={formatElapsed(cutList.finalSec * 1000)} />
+          <Stat
+            label="Time saved"
+            value={`${formatElapsed(cutList.savedSec * 1000)}${
+              cutList.rawSec > 0 ? ` · ${Math.round((cutList.savedSec / cutList.rawSec) * 100)}%` : ""
+            }`}
+            accent
+          />
+        </dl>
+        <p className="hidden text-[11px] text-muted/70 md:block">
+          Ctrl/⌘ scroll zoom · Shift scroll pan · + − zoom · \ fit · [ ] cuts · double-click to frame
+        </p>
+      </div>
     </div>
   );
 }
 
-function sizeCanvas(canvas: HTMLCanvasElement, width: number, height: number, dpr: number) {
+function prepare(canvas: HTMLCanvasElement | null, width: number, height: number, dpr: number) {
+  if (!canvas) return null;
   const w = Math.round(width * dpr);
   const h = Math.round(height * dpr);
   if (canvas.width !== w) canvas.width = w;
   if (canvas.height !== h) canvas.height = h;
+  return canvas.getContext("2d");
+}
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable || target.tagName === "TEXTAREA" || target.tagName === "SELECT") return true;
+  if (target instanceof HTMLInputElement)
+    return !["range", "checkbox", "radio", "button"].includes(target.type);
+  return false;
 }
 
 function Stat({ label, value, accent = false }: { label: string; value: string; accent?: boolean }) {

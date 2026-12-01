@@ -15,6 +15,10 @@
   --accent-hover: #6680ff;
   --accent-ink: #ffffff;
   --rec: #ef4444;
+  /* Warm secondary: timeline time (playhead, mark range) and your manual cuts. */
+  --amber: #ffc43d;
+  /* Idle-screen cuts. */
+  --lavender: #a78bfa;
   --hairline: rgba(255, 255, 255, 0.08);
   --control-line: rgba(255, 255, 255, 0.11);
 
@@ -36,6 +40,8 @@
   --color-muted: var(--muted);
   --color-accent: var(--accent);
   --color-rec: var(--rec);
+  --color-amber: var(--amber);
+  --color-lavender: var(--lavender);
   --color-hairline: var(--hairline);
   --color-control-line: var(--control-line);
   --radius-control: var(--radius-control);
@@ -309,6 +315,46 @@ a.studio-button {
   .studio-chip:hover:not(:disabled) {
     color: var(--ink);
     border-color: rgba(255, 255, 255, 0.2);
+  }
+}
+
+.studio-chip-icon {
+  width: 1.75rem;
+  height: 1.75rem;
+  justify-content: center;
+  padding: 0;
+}
+
+.studio-chip[aria-pressed="true"] {
+  color: var(--amber);
+  border-color: color-mix(in oklab, var(--amber) 40%, transparent);
+  background: color-mix(in oklab, var(--amber) 8%, transparent);
+}
+
+/* Minimap viewport window. */
+.timeline-brush {
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.timeline-brush-handle {
+  position: absolute;
+  top: 50%;
+  width: 3px;
+  height: 12px;
+  margin-inline: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.5);
+  transform: translateY(-50%);
+  cursor: ew-resize;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .timeline-brush:hover {
+    border-color: rgba(255, 255, 255, 0.5);
+    background: rgba(255, 255, 255, 0.08);
   }
 }
 
