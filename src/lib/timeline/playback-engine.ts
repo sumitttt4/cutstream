@@ -3,6 +3,9 @@ import type { CutSpan } from "@/lib/types";
 
 export type PlaybackModeName = "auto" | "raw";
 
+/** Exact seek after a scrub drag rests this long. */
+export const SCRUB_SETTLE_MS = 120;
+
 export interface PlaybackEngineOptions {
   rawSec: () => number;
   cuts: () => readonly CutSpan[];
@@ -21,6 +24,7 @@ export class PlaybackEngine {
   private raf = 0;
   private pendingSeek: number | null = null;
   private seekRaf = 0;
+  private settleTimer = 0;
   private destroyed = false;
 
   constructor(
@@ -59,6 +63,7 @@ export class PlaybackEngine {
 
   /** Coalesced seek: many calls per frame produce one media seek. */
   seek(time: number): void {
+    window.clearTimeout(this.settleTimer);
     const clamped = Math.max(0, Math.min(this.options.rawSec(), time));
     this.pendingSeek = clamped;
     this.options.onTime(clamped);
@@ -71,8 +76,32 @@ export class PlaybackEngine {
     });
   }
 
+  /**
+   * Scrub while dragging: a fast keyframe seek per frame for responsiveness,
+   * then one exact seek once the pointer rests for SCRUB_SETTLE_MS.
+   */
+  scrub(time: number): void {
+    const clamped = Math.max(0, Math.min(this.options.rawSec(), time));
+    this.pendingSeek = clamped;
+    this.options.onTime(clamped);
+    window.clearTimeout(this.settleTimer);
+    this.settleTimer = window.setTimeout(() => {
+      this.pendingSeek = null;
+      this.video.currentTime = clamped;
+    }, SCRUB_SETTLE_MS);
+    if (this.seekRaf) return;
+    this.seekRaf = requestAnimationFrame(() => {
+      this.seekRaf = 0;
+      const target = this.pendingSeek;
+      if (target === null) return;
+      if (typeof this.video.fastSeek === "function") this.video.fastSeek(target);
+      else this.video.currentTime = target;
+    });
+  }
+
   destroy(): void {
     this.destroyed = true;
+    window.clearTimeout(this.settleTimer);
     cancelAnimationFrame(this.raf);
     cancelAnimationFrame(this.seekRaf);
     this.video.removeEventListener("play", this.handlePlay);

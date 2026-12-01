@@ -1,8 +1,18 @@
 "use client";
 
+import { AudioLines, Film, Scissors } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import type { ComponentType } from "react";
 import { formatElapsed } from "@/lib/format-elapsed";
-import { drawTimeline, hitTest } from "@/lib/timeline/waveform-renderer";
+import {
+  LANES,
+  RULER_HEIGHT,
+  TIMELINE_HEIGHT,
+  drawTimelineOverlay,
+  drawTimelineStatic,
+  hitTest,
+  type TimelineLane,
+} from "@/lib/timeline/waveform-renderer";
 import type { CutReason, CutSpan } from "@/lib/types";
 import { useStudioStore } from "@/store/use-studio-store";
 
@@ -13,71 +23,140 @@ const REASON: Record<CutReason, string> = {
   manual: "Manual cut",
 };
 
+const LANE_META: Record<TimelineLane, { label: string; icon: ComponentType<{ size?: number; "aria-hidden"?: boolean }> }> = {
+  cuts: { label: "Cuts", icon: Scissors },
+  take: { label: "Take", icon: Film },
+  audio: { label: "Audio", icon: AudioLines },
+};
+
 interface Hover {
   x: number;
   label: string;
   cutId: string | null;
 }
 
-export function TimelinePanel({ onSeek, onScrubStart }: { onSeek: (time: number) => void; onScrubStart: () => void }) {
+/**
+ * Multitrack timeline. Two stacked canvases: a static layer (ruler, lanes,
+ * clips, waveform) redrawn only when the edit changes, and an overlay that
+ * redraws just the playhead every frame from a store subscription, outside
+ * React rendering.
+ */
+export function TimelinePanel({
+  onSeek,
+  onScrub,
+  onScrubStart,
+}: {
+  onSeek: (time: number) => void;
+  onScrub: (time: number) => void;
+  onScrubStart: () => void;
+}) {
   const review = useStudioStore((state) => state.review);
   const cutList = useStudioStore((state) => state.cutList);
-  const currentTime = useStudioStore((state) => state.currentTime);
-  const markIn = useStudioStore((state) => state.markIn);
   const toggleCut = useStudioStore((state) => state.toggleCut);
   const busy = useStudioStore((state) => state.exportState.status === "running");
 
   const wrapRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const staticRef = useRef<HTMLCanvasElement>(null);
+  const overlayRef = useRef<HTMLCanvasElement>(null);
   const scrubbing = useRef(false);
-  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [width, setWidth] = useState(0);
   const [hover, setHover] = useState<Hover | null>(null);
+  const [fonts, setFonts] = useState({ sans: "sans-serif", mono: "monospace" });
+
+  useEffect(() => {
+    const css = getComputedStyle(document.body);
+    const sans = css.getPropertyValue("--font-manrope").trim();
+    const mono = css.getPropertyValue("--font-geist-mono").trim();
+    const id = requestAnimationFrame(() =>
+      setFonts({ sans: sans || "sans-serif", mono: mono || "monospace" }),
+    );
+    return () => cancelAnimationFrame(id);
+  }, []);
 
   useEffect(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
     const observer = new ResizeObserver(([entry]) => {
-      if (!entry) return;
-      setSize({ width: Math.floor(entry.contentRect.width), height: Math.floor(entry.contentRect.height) });
+      if (entry) setWidth(Math.floor(entry.contentRect.width));
     });
     observer.observe(wrap);
     return () => observer.disconnect();
   }, []);
 
+  // Static layer: only on edit / size / hover changes.
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas || !review || !cutList || size.width === 0) return;
+    const canvas = staticRef.current;
+    if (!canvas || !review || !cutList || width === 0) return;
     const dpr = window.devicePixelRatio || 1;
-    const width = Math.round(size.width * dpr);
-    const height = Math.round(size.height * dpr);
-    if (canvas.width !== width) canvas.width = width;
-    if (canvas.height !== height) canvas.height = height;
+    sizeCanvas(canvas, width, TIMELINE_HEIGHT, dpr);
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const raf = requestAnimationFrame(() =>
-      drawTimeline(ctx, {
-        width: size.width,
-        height: size.height,
+      drawTimelineStatic(ctx, {
+        width,
+        height: TIMELINE_HEIGHT,
         dpr,
         audioEnvelope: review.audioEnvelope,
         hopSec: review.manifest.hopSec,
         rawSec: cutList.rawSec,
         cuts: cutList.cuts,
-        playhead: currentTime,
+        kept: cutList.kept,
         hoverCutId: hover?.cutId ?? null,
-        markIn,
+        sansFont: fonts.sans,
+        monoFont: fonts.mono,
       }),
     );
     return () => cancelAnimationFrame(raf);
-  }, [review, cutList, currentTime, size, hover, markIn]);
+  }, [review, cutList, width, hover?.cutId, fonts]);
+
+  // Overlay layer: playhead + mark, drawn at most once per frame from the store.
+  useEffect(() => {
+    const canvas = overlayRef.current;
+    if (!canvas || width === 0) return;
+    const dpr = window.devicePixelRatio || 1;
+    sizeCanvas(canvas, width, TIMELINE_HEIGHT, dpr);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    let raf = 0;
+    const paint = () => {
+      raf = 0;
+      const state = useStudioStore.getState();
+      drawTimelineOverlay(ctx, {
+        width,
+        height: TIMELINE_HEIGHT,
+        dpr,
+        rawSec: state.cutList?.rawSec ?? 0,
+        playhead: state.currentTime,
+        markIn: state.markIn,
+      });
+    };
+    const schedule = () => {
+      if (!raf) raf = requestAnimationFrame(paint);
+    };
+    schedule();
+    const unsubscribe = useStudioStore.subscribe((state, previous) => {
+      if (
+        state.currentTime !== previous.currentTime ||
+        state.markIn !== previous.markIn ||
+        state.cutList?.rawSec !== previous.cutList?.rawSec
+      ) {
+        schedule();
+      }
+    });
+    return () => {
+      unsubscribe();
+      cancelAnimationFrame(raf);
+    };
+  }, [width]);
 
   if (!review || !cutList) return null;
 
-  const locate = (event: React.PointerEvent<HTMLCanvasElement>) => {
+  const locate = (event: React.PointerEvent<HTMLElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
-    return { x, hit: hitTest(x, y, rect.width, cutList.rawSec, cutList.cuts) };
+    return { x, rect, hit: hitTest(x, y, rect.width, cutList.rawSec, cutList.cuts) };
   };
 
   const describe = (x: number, cut: CutSpan | null, time: number): Hover =>
@@ -92,65 +171,105 @@ export function TimelinePanel({ onSeek, onScrubStart }: { onSeek: (time: number)
       : { x, cutId: null, label: formatElapsed(time * 1000) };
 
   return (
-    <div className="flex flex-col gap-3">
-      <div ref={wrapRef} className="relative h-28 w-full select-none rounded-panel border border-hairline bg-surface">
-        <canvas
-          ref={canvasRef}
-          className={`absolute inset-0 h-full w-full touch-none rounded-panel ${busy ? "pointer-events-none opacity-60" : "cursor-pointer"}`}
-          aria-label="Timeline. Click the top band to restore or re-cut, drag below to scrub."
-          role="img"
-          onPointerDown={(event) => {
-            const { hit } = locate(event);
-            if (hit.kind === "cut") {
-              toggleCut(hit.cut.id);
-              return;
-            }
-            scrubbing.current = true;
-            event.currentTarget.setPointerCapture(event.pointerId);
-            onScrubStart();
-            onSeek(hit.time);
-          }}
-          onPointerMove={(event) => {
-            const { x, hit } = locate(event);
-            if (scrubbing.current) {
-              const rect = event.currentTarget.getBoundingClientRect();
-              onSeek(Math.max(0, Math.min(1, x / rect.width)) * cutList.rawSec);
-            }
-            setHover(describe(x, hit.kind === "cut" ? hit.cut : null, hit.kind === "scrub" ? hit.time : 0));
-          }}
-          onPointerUp={() => {
-            scrubbing.current = false;
-          }}
-          onPointerCancel={() => {
-            scrubbing.current = false;
-          }}
-          onPointerLeave={() => setHover(null)}
-        />
-        {hover ? (
-          <p
-            className="pointer-events-none absolute bottom-1.5 z-10 whitespace-nowrap rounded-[8px] border border-control-line bg-raised px-2 py-1 font-mono text-[11px] tabular-nums text-ink shadow-[0_8px_24px_rgba(0,0,0,0.5)]"
-            style={{
-              left: Math.max(0, Math.min(hover.x, size.width - 8)),
-              transform: hover.x > size.width / 2 ? "translateX(-100%)" : undefined,
-            }}
-          >
-            {hover.label}
-          </p>
-        ) : null}
+    <div className="flex flex-col overflow-hidden rounded-panel border border-hairline bg-surface">
+      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1 border-b border-hairline px-3 py-2">
+        <p className="text-xs font-semibold text-muted">Timeline</p>
+        <dl className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs tabular-nums">
+          <Stat label="Raw" value={formatElapsed(cutList.rawSec * 1000)} />
+          <Stat label="Final edited" value={formatElapsed(cutList.finalSec * 1000)} />
+          <Stat
+            label="Time saved"
+            value={`${formatElapsed(cutList.savedSec * 1000)}${
+              cutList.rawSec > 0 ? ` · ${Math.round((cutList.savedSec / cutList.rawSec) * 100)}%` : ""
+            }`}
+            accent
+          />
+        </dl>
       </div>
-      <dl className="flex flex-wrap gap-x-5 gap-y-1 font-mono text-xs tabular-nums">
-        <Stat label="Raw" value={formatElapsed(cutList.rawSec * 1000)} />
-        <Stat label="Final edited" value={formatElapsed(cutList.finalSec * 1000)} />
-        <Stat
-          label="Time saved"
-          value={`${formatElapsed(cutList.savedSec * 1000)}${
-            cutList.rawSec > 0 ? ` · ${Math.round((cutList.savedSec / cutList.rawSec) * 100)}%` : ""
-          }`}
-          accent
-        />
-      </dl>
+
+      <div className="flex">
+        <ul
+          className="relative w-9 shrink-0 border-r border-hairline sm:w-[92px]"
+          style={{ height: TIMELINE_HEIGHT }}
+          aria-hidden
+        >
+          {LANES.map((lane) => {
+            const meta = LANE_META[lane.id];
+            const Icon = meta.icon;
+            return (
+              <li
+                key={lane.id}
+                className="absolute inset-x-0 flex items-center gap-2 px-3 text-xs font-semibold text-muted"
+                style={{ top: lane.top, height: lane.height }}
+              >
+                <Icon size={13} aria-hidden />
+                <span className="hidden sm:inline">{meta.label}</span>
+              </li>
+            );
+          })}
+          <li className="absolute inset-x-0 top-0 border-b border-hairline" style={{ height: RULER_HEIGHT }} />
+        </ul>
+
+        <div ref={wrapRef} className="relative min-w-0 flex-1 select-none px-2" style={{ height: TIMELINE_HEIGHT }}>
+          <div className="relative h-full w-full">
+            <canvas ref={staticRef} className="absolute inset-0 h-full w-full" aria-hidden />
+            <canvas
+              ref={overlayRef}
+              className={`absolute inset-0 h-full w-full touch-none ${busy ? "pointer-events-none opacity-60" : "cursor-pointer"}`}
+              role="img"
+              aria-label="Timeline. Click a clip in the Cuts lane to restore or re-cut it; drag anywhere else to scrub."
+              onPointerDown={(event) => {
+                const { hit } = locate(event);
+                if (hit.kind === "cut") {
+                  toggleCut(hit.cut.id);
+                  return;
+                }
+                scrubbing.current = true;
+                event.currentTarget.setPointerCapture(event.pointerId);
+                onScrubStart();
+                onSeek(hit.time);
+              }}
+              onPointerMove={(event) => {
+                const { x, rect, hit } = locate(event);
+                if (scrubbing.current) {
+                  onScrub(Math.max(0, Math.min(1, x / rect.width)) * cutList.rawSec);
+                }
+                setHover(describe(x, hit.kind === "cut" ? hit.cut : null, hit.kind === "scrub" ? hit.time : 0));
+              }}
+              onPointerUp={(event) => {
+                if (!scrubbing.current) return;
+                scrubbing.current = false;
+                const { x, rect } = locate(event);
+                onSeek(Math.max(0, Math.min(1, x / rect.width)) * cutList.rawSec);
+              }}
+              onPointerCancel={() => {
+                scrubbing.current = false;
+              }}
+              onPointerLeave={() => setHover(null)}
+            />
+            {hover ? (
+              <p
+                className="pointer-events-none absolute bottom-1.5 z-10 whitespace-nowrap rounded-[8px] border border-control-line bg-raised px-2 py-1 font-mono text-[11px] tabular-nums text-ink shadow-[0_8px_24px_rgba(0,0,0,0.5)]"
+                style={{
+                  left: Math.max(0, Math.min(hover.x, width - 8)),
+                  transform: hover.x > width / 2 ? "translateX(-100%)" : undefined,
+                }}
+              >
+                {hover.label}
+              </p>
+            ) : null}
+          </div>
+        </div>
+      </div>
     </div>
   );
+}
+
+function sizeCanvas(canvas: HTMLCanvasElement, width: number, height: number, dpr: number) {
+  const w = Math.round(width * dpr);
+  const h = Math.round(height * dpr);
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
 }
 
 function Stat({ label, value, accent = false }: { label: string; value: string; accent?: boolean }) {
