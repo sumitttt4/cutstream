@@ -1,40 +1,30 @@
 import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
-import {
-  ArrowRight,
-  ArrowUpRight,
-  AudioLines,
-  Download,
-  HardDrive,
-  Plus,
-  Scissors,
-  ShieldCheck,
-  SlidersHorizontal,
-  Video,
-} from "lucide-react";
+import { ArrowRight, Download, HardDrive, Plus, Scissors, ShieldCheck, Video } from "lucide-react";
 import exportShot from "@/assets/landing/export.jpg";
 import recordingShot from "@/assets/landing/recording.jpg";
 import reviewShot from "@/assets/landing/review.jpg";
 import rulesShot from "@/assets/landing/rules.jpg";
 import timelineShot from "@/assets/landing/timeline.jpg";
+import { WaveformShader } from "@/components/landing/waveform-shader";
 import { FREE_EXPORTS, FREE_MAX_HEIGHT } from "@/lib/billing/quota";
 
 /*
  * Landing page. Layout language: a framed 1120px column with hairline rails,
  * corner marks and hatched spacer bands; huge tight headlines; the real
  * product (captured screenshots) in a workbench window on a grain field;
- * ruled grids with numbered eyebrows. Colours and type follow CLAUDE.md.
+ * ruled grids. One signature motion: the hero's living-waveform shader.
+ * Colours and type follow CLAUDE.md (no violet on marketing pages).
  */
 
 const RAIL = ["Live silence cuts", "Idle-screen detection", "Retake hotkey", "Drag-to-trim", "Filmstrip timeline", "WebCodecs export"];
 
 interface Feature {
-  index: string;
-  kind: string;
   meta: string;
   title: string;
   body: string;
-  keys: string;
+  /** Shortcuts or formats, shown as chips: [key, what it does]. */
+  keys: Array<[string, string]>;
   image: StaticImageData;
   alt: string;
   /** cover: fill from the top; bottom: fill anchored to the bottom; contain: natural size, centred. */
@@ -43,45 +33,52 @@ interface Feature {
 
 const FEATURES: Feature[] = [
   {
-    index: "01",
-    kind: "Detection",
     meta: "While you record",
     title: "Cuts happen while you talk.",
     body: "A loudness meter and a screen-change detector run as you record. Pauses become silence cuts, frozen screens become idle cuts, and the strip fills in live.",
-    keys: "X cut last 5 s · M manual cut · Esc stop",
+    keys: [
+      ["X", "cut last 5 s"],
+      ["M", "manual cut"],
+      ["Esc", "stop"],
+    ],
     image: recordingShot,
     alt: "CutStream while recording: the demo screen above the live cut bar, with Cut last 5 s and Manual cut buttons, raw, final and saved times, and a strip of silence, idle and manual cuts.",
     fit: "bottom",
   },
   {
-    index: "02",
-    kind: "Review",
     meta: "When you stop",
     title: "A timeline that's already trimmed.",
     body: "Stop opens a multitrack timeline with every cut in place: filmstrip, level-meter waveform, zoom down to frames. Drag a cut's edge to trim it, or nudge it by a frame.",
-    keys: "E select edge · ⌥←→ nudge · [ ] jump cuts",
+    keys: [
+      ["E", "select edge"],
+      ["⌥ ← →", "nudge"],
+      ["[ ]", "jump cuts"],
+    ],
     image: timelineShot,
     alt: "The CutStream timeline with Cuts, Take and Audio lanes, coloured cut clips, a filmstrip and a selected trim edge.",
     fit: "cover",
   },
   {
-    index: "03",
-    kind: "Rules",
     meta: "After the fact",
     title: "Change your mind, not your take.",
     body: "Thresholds, padding and minimum lengths re-cut the whole take instantly from saved signals. Nothing is re-recorded or re-encoded, and every change can be undone.",
-    keys: "Auto threshold · Reset · ⌘Z undo",
+    keys: [
+      ["Auto", "threshold"],
+      ["⌘ Z", "undo"],
+    ],
     image: rulesShot,
     alt: "The rules sidebar with Silence and Idle toggles and sliders for threshold, hysteresis, minimum silence, minimum sound and padding.",
     fit: "contain",
   },
   {
-    index: "04",
-    kind: "Export",
     meta: "In your browser",
     title: "Export only what you kept.",
     body: "WebCodecs renders just the kept spans to MP4, with audio trimmed to the sample at every seam. Grab the edit list as JSON, or the untouched raw take.",
-    keys: "MP4 · WebM · EDL JSON · raw take",
+    keys: [
+      ["MP4", "video"],
+      ["EDL", "edit list"],
+      ["Raw", "untouched take"],
+    ],
     image: exportShot,
     alt: "The export panel after rendering: duration, file size, WebCodecs, a Download MP4 button and EDL buttons.",
     fit: "contain",
@@ -91,19 +88,19 @@ const FEATURES: Feature[] = [
 const STEPS = [
   {
     icon: Video,
-    index: "01 / Record",
+    index: "Step 1",
     title: "Hit record and just talk.",
     body: "Share a screen or window. Silence and frozen screens are marked as you go; X drops a fumbled take.",
   },
   {
     icon: Scissors,
-    index: "02 / Review",
+    index: "Step 2",
     title: "Stop on a finished cut.",
     body: "Skip-cut preview plays the edit as it will ship. Restore anything with a click, trim edges to the frame.",
   },
   {
     icon: Download,
-    index: "03 / Export",
+    index: "Step 3",
     title: "Export the version you kept.",
     body: "Render the trimmed video locally, at full speed, without uploading a single frame.",
   },
@@ -212,45 +209,39 @@ function Nav() {
 
 function Hero() {
   return (
-    <section className="studio-enter flex flex-col items-center gap-7 px-4 pb-16 pt-16 text-center sm:px-6 sm:pt-20">
-      <span
-        className="grid h-14 w-14 place-items-center rounded-[16px] border border-white/15 shadow-[0_10px_40px_rgba(79,107,255,0.45),inset_0_1px_0_rgba(255,255,255,0.35)]"
-        style={{ background: "linear-gradient(140deg, #6b84ff 0%, #8b5cf6 55%, #ffc43d 130%)" }}
+    <section className="relative isolate overflow-hidden" aria-labelledby="hero-title">
+      {/* The signature: audio ribbons that snip their own silences. */}
+      <WaveformShader variant="hero" className="absolute inset-0 -z-20" />
+      {/* Soft scrim keeps the headline legible over the ribbons. */}
+      <div
+        className="absolute inset-0 -z-10"
+        style={{ background: "radial-gradient(70% 55% at 50% 30%, rgba(0,0,0,0.82), rgba(0,0,0,0.35) 60%, transparent 85%)" }}
         aria-hidden
-      >
-        <AudioLines size={26} className="text-white" />
-      </span>
-      <h1 className="max-w-4xl text-balance text-[2.6rem] font-semibold leading-[1.02] tracking-[-0.045em] sm:text-6xl lg:text-[4.25rem]">
-        Record once.
-        <br />
-        <span
-          className="bg-clip-text text-transparent"
-          style={{ backgroundImage: "linear-gradient(90deg, #60a5fa 0%, #38bdf8 50%, #2dd4bf 100%)" }}
+      />
+      <div className="studio-enter flex min-h-[640px] flex-col items-center gap-7 px-4 pb-64 pt-20 text-center sm:min-h-[760px] sm:px-6 sm:pb-80 sm:pt-24">
+        <h1
+          id="hero-title"
+          className="max-w-4xl text-balance text-[2.6rem] font-semibold leading-[1.02] tracking-[-0.045em] sm:text-6xl lg:text-[4.5rem]"
         >
-          Ship it already cut.
-        </span>
-      </h1>
-      <p className="max-w-[38rem] text-pretty text-base leading-7 text-muted sm:text-lg">
-        CutStream removes silence, frozen screens and fumbled takes while you record. Hit stop and your timeline is
-        already trimmed, all in your browser.
-      </p>
-      <div className="flex flex-wrap items-center justify-center gap-2.5">
-        <Link href="/studio" className="studio-button studio-button-primary h-11 px-5">
+          Record once.
+          <br />
+          <span
+            className="bg-clip-text text-transparent"
+            style={{ backgroundImage: "linear-gradient(90deg, #60a5fa 0%, #38bdf8 50%, #2dd4bf 100%)" }}
+          >
+            Ship it already cut.
+          </span>
+        </h1>
+        <p className="max-w-[36rem] text-pretty text-base leading-7 text-muted sm:text-lg">
+          CutStream removes silence, frozen screens and fumbled takes while you record. Hit stop and your timeline is
+          already trimmed, all in your browser.
+        </p>
+        <Link href="/studio" className="studio-button studio-button-primary h-12 px-6 text-[15px]">
           Try the live demo
-          <ArrowRight size={15} aria-hidden />
+          <ArrowRight size={16} aria-hidden />
         </Link>
-        <Link href="/pricing" className="studio-button studio-button-secondary h-11 px-5">
-          See pricing
-          <ArrowUpRight size={15} aria-hidden />
-        </Link>
-        <a href="#how" className="studio-button studio-button-secondary h-11 px-5">
-          How it works
-        </a>
+        <p className="text-sm text-muted">Free to record and edit. No account until you export.</p>
       </div>
-      <p className="flex items-center gap-2 text-xs text-muted">
-        <ShieldCheck size={14} className="text-teal" aria-hidden />
-        Runs in your browser · Nothing uploaded · {FREE_EXPORTS} free exports
-      </p>
     </section>
   );
 }
@@ -265,7 +256,7 @@ function Workbench() {
             <span className="h-2.5 w-2.5 rounded-full bg-white/15" />
             <span className="h-2.5 w-2.5 rounded-full bg-white/15" />
           </div>
-          <p className="studio-eyebrow">CutStream / Review</p>
+          <p className="landing-label">CutStream review</p>
           <span className="w-12" aria-hidden />
         </div>
         <Image
@@ -292,14 +283,13 @@ function FeatureRail() {
     <section className="grid grid-cols-2 border-t border-hairline sm:grid-cols-3 lg:grid-cols-7" aria-label="Highlights">
       <a
         href="#features"
-        className="col-span-2 flex items-center justify-between gap-3 border-b border-hairline px-5 py-6 text-sm sm:col-span-3 lg:col-span-1 lg:border-b-0 lg:border-r"
+        className="col-span-2 flex items-center gap-3 border-b border-hairline px-5 py-6 text-sm sm:col-span-3 lg:col-span-1 lg:border-b-0 lg:border-r"
       >
         <span className="leading-5 text-muted">
           Built for
           <br />
           <span className="text-ink">screen recordings</span>
         </span>
-        <ArrowRight size={15} className="shrink-0 text-muted" aria-hidden />
       </a>
       {RAIL.map((item, index) => (
         <p
@@ -337,17 +327,12 @@ function Features() {
       <div className="grid border-t border-hairline md:grid-cols-2">
         {FEATURES.map((feature, index) => (
           <article
-            key={feature.index}
+            key={feature.title}
             className={`landing-card flex flex-col gap-5 border-hairline p-5 sm:p-6 ${index % 2 === 0 ? "md:border-r" : ""} ${
               index < FEATURES.length - 1 ? "border-b" : ""
             } ${index === FEATURES.length - 2 ? "md:border-b-0" : ""}`}
           >
-            <div className="studio-eyebrow flex items-center justify-between gap-3">
-              <span>
-                {feature.index} / {feature.kind}
-              </span>
-              <span>{feature.meta}</span>
-            </div>
+            <p className="landing-label">{feature.meta}</p>
             <div className="relative aspect-[16/10] overflow-hidden rounded-[10px] border border-hairline bg-black">
               <Image
                 src={feature.image}
@@ -368,11 +353,19 @@ function Features() {
               <h3 className="text-xl font-semibold tracking-[-0.02em]">{feature.title}</h3>
               <p className="text-pretty text-sm leading-6 text-muted">{feature.body}</p>
             </div>
-            <div className="mt-auto flex items-center justify-between gap-3 border-t border-hairline pt-4 text-xs">
-              <span className="font-num text-muted">{feature.keys}</span>
-              <Link href="/studio" className="studio-link flex shrink-0 items-center gap-1.5 font-semibold text-ink">
+            <div className="mt-auto flex items-center justify-between gap-3 border-t border-hairline pt-4">
+              <ul className="flex flex-wrap gap-x-3 gap-y-2 text-xs text-muted">
+                {feature.keys.map(([key, label]) => (
+                  <li key={key} className="flex items-center gap-1.5">
+                    <kbd className="rounded-[5px] border border-control-line bg-surface px-1.5 py-0.5 font-num text-[11px] text-ink">
+                      {key}
+                    </kbd>
+                    {label}
+                  </li>
+                ))}
+              </ul>
+              <Link href="/studio" className="studio-link shrink-0 text-xs font-semibold">
                 Try it
-                <ArrowRight size={13} aria-hidden />
               </Link>
             </div>
           </article>
@@ -404,7 +397,7 @@ function HowItWorks() {
               className={`flex flex-col gap-4 border-hairline p-6 sm:p-8 ${index < STEPS.length - 1 ? "border-b md:border-b-0 md:border-r" : ""}`}
             >
               <Icon size={22} className={index === 0 ? "text-rec" : index === 1 ? "text-amber" : "text-teal"} aria-hidden />
-              <p className="studio-eyebrow">{step.index}</p>
+              <p className="landing-label font-num tabular-nums">{step.index}</p>
               <h3 className="text-xl font-semibold tracking-[-0.02em]">{step.title}</h3>
               <p className="text-pretty text-sm leading-6 text-muted">{step.body}</p>
             </li>
@@ -419,7 +412,6 @@ function LocalFirst() {
   return (
     <section className="landing-corners grid gap-10 bg-surface px-5 py-16 sm:px-16 sm:py-20 lg:grid-cols-[1fr_1.05fr] lg:items-center" aria-labelledby="local-title">
       <div className="flex flex-col gap-5">
-        <p className="studio-eyebrow">Local-first by design</p>
         <h2 id="local-title" className="text-balance text-4xl font-medium leading-[1.04] tracking-[-0.04em] sm:text-[3.15rem]">
           Your recordings never leave your browser.
         </h2>
@@ -430,7 +422,6 @@ function LocalFirst() {
         <div className="flex flex-wrap gap-2.5">
           <Link href="/studio" className="studio-button studio-button-secondary">
             Open the studio
-            <ArrowUpRight size={15} aria-hidden />
           </Link>
           <a href="#faq" className="studio-button studio-button-secondary">
             Read the FAQ
@@ -443,7 +434,7 @@ function LocalFirst() {
             <HardDrive size={13} aria-hidden />
             cutstream-sessions / your-take
           </p>
-          <span className="studio-eyebrow text-teal">OPFS</span>
+          <span className="text-xs font-semibold text-teal">On this device</span>
         </div>
         <ul className="divide-y divide-hairline">
           {STORAGE.map((file) => (
@@ -494,18 +485,24 @@ function Faq() {
 
 function ClosingCta() {
   return (
-    <section className="landing-corners landing-grain flex flex-col items-start gap-8 px-5 py-20 sm:px-16 sm:py-28" aria-labelledby="cta-title">
-      <p className="studio-eyebrow text-white/70">Less editing. More shipping.</p>
+    <section
+      className="landing-corners relative isolate flex flex-col items-start gap-8 overflow-hidden px-5 pb-36 pt-20 sm:px-16 sm:pb-44 sm:pt-28"
+      aria-labelledby="cta-title"
+    >
+      <WaveformShader variant="calm" className="absolute inset-0 -z-20" />
+      <div
+        className="absolute inset-0 -z-10"
+        style={{ background: "linear-gradient(90deg, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.45) 55%, rgba(0,0,0,0.1) 100%)" }}
+        aria-hidden
+      />
       <h2 id="cta-title" className="max-w-4xl text-balance text-5xl font-semibold leading-[0.98] tracking-[-0.05em] sm:text-7xl">
         Your next take is already edited.
       </h2>
       <div className="flex flex-wrap gap-2.5">
         <Link href="/studio" className="studio-button h-11 bg-white px-5 text-black">
           Open the studio
-          <ArrowRight size={15} aria-hidden />
         </Link>
         <Link href="/pricing" className="studio-button h-11 border-white/25 bg-white/5 px-5 text-white">
-          <SlidersHorizontal size={15} aria-hidden />
           Free vs Pro
         </Link>
       </div>
@@ -548,7 +545,7 @@ function Footer() {
 function FooterColumn({ title, links }: { title: string; links: Array<{ label: string; href: string }> }) {
   return (
     <div className="flex flex-col gap-3">
-      <p className="studio-eyebrow">{title}</p>
+      <p className="landing-label">{title}</p>
       {links.map((link) =>
         link.href.startsWith("#") ? (
           <a key={link.label} href={link.href} className="studio-link text-sm">
