@@ -4,8 +4,8 @@ import type { CutReason, CutSpan } from "@/lib/types";
 export const BAND_HEIGHT = 16;
 const FLOOR_DB = -60;
 
-const ACCENT = "239, 68, 68";
-const INK = "244, 244, 245";
+const ACCENT = "79, 107, 255";
+const INK = "237, 237, 237";
 
 /** Single accent; reasons differ by alpha. */
 const REASON_ALPHA: Record<CutReason, number> = {
@@ -43,7 +43,7 @@ export function drawTimeline(ctx: CanvasRenderingContext2D, scene: TimelineScene
   const toX = (t: number) => (rawSec > 0 ? (t / rawSec) * width : 0);
 
   // Band background.
-  ctx.fillStyle = "rgba(255, 255, 255, 0.04)";
+  ctx.fillStyle = "rgba(255, 255, 255, 0.035)";
   ctx.fillRect(0, 0, width, BAND_HEIGHT);
 
   // Cut regions behind the waveform.

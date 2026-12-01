@@ -213,7 +213,7 @@ function paint(
   ctx.fillText("session.ts", 28, 32);
 
   const label = kind === "speak" ? "speaking" : kind === "idle" ? "screen idle" : "pause";
-  ctx.fillStyle = kind === "speak" ? "#ef4444" : "#71717a";
+  ctx.fillStyle = kind === "speak" ? "#4f6bff" : "#71717a";
   ctx.textAlign = "right";
   ctx.fillText(label, WIDTH - 28, 32);
   ctx.textAlign = "left";
@@ -247,7 +247,7 @@ function paint(
     const shown = (LINES[cursorLine] ?? "").slice(0, cursorColumn);
     const caretX = 84 + ctx.measureText(shown).width + 3;
     const caretY = 112 + cursorLine * 40;
-    ctx.fillStyle = "#ef4444";
+    ctx.fillStyle = "#4f6bff";
     ctx.fillRect(caretX, caretY - 18, 10, 22);
   }
 
@@ -269,6 +269,6 @@ function totalChars(): number {
 }
 
 function readMonoFont(): string {
-  const family = getComputedStyle(document.body).getPropertyValue("--font-plex").trim();
+  const family = getComputedStyle(document.body).getPropertyValue("--font-geist-mono").trim();
   return family || "ui-monospace, monospace";
 }

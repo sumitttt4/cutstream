@@ -55,7 +55,7 @@ export function RulesSidebar() {
         <h2 className="text-sm font-medium">Rules</h2>
         <button
           type="button"
-          className="h-8 text-xs text-muted underline-offset-4 hover:text-ink hover:underline disabled:opacity-40"
+          className="studio-link h-8 text-xs disabled:opacity-40"
           disabled={busy}
           onClick={() => {
             checkpoint();
@@ -146,12 +146,12 @@ function Toggle({
       aria-checked={checked}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`studio-button justify-between border-hairline px-3 text-sm ${
-        checked ? "bg-surface text-ink" : "bg-transparent text-muted"
+      className={`studio-button studio-button-secondary justify-between px-3 text-sm ${
+        checked ? "text-ink" : "bg-transparent text-muted shadow-none"
       }`}
     >
       {label}
-      <span className={`h-2 w-2 ${checked ? "bg-accent" : "bg-white/20"}`} aria-hidden />
+      <span className={`h-2 w-2 rounded-full transition-colors duration-150 ${checked ? "bg-accent shadow-[0_0_8px_var(--accent)]" : "bg-white/20"}`} aria-hidden />
     </button>
   );
 }

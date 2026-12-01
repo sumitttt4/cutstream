@@ -94,7 +94,7 @@ export function ExportPanel({ onBeforeExport }: { onBeforeExport: () => void }) 
         <p className="font-mono text-xs text-muted">{exportState.message}</p>
       ) : null}
       {result ? (
-        <div className="flex flex-col gap-2 border border-hairline bg-canvas p-3">
+        <div className="studio-enter flex flex-col gap-2 rounded-control border border-control-line bg-surface p-3">
           <p className="font-mono text-xs tabular-nums text-muted">
             {formatElapsed(result.durationSec * 1000)} · {formatBytes(result.sizeBytes)} ·{" "}
             {result.path === "webcodecs" ? "WebCodecs" : "MediaRecorder"}
@@ -130,7 +130,7 @@ export function ExportPanel({ onBeforeExport }: { onBeforeExport: () => void }) 
       </div>
       <button
         type="button"
-        className="h-8 text-left text-xs text-muted underline-offset-4 hover:text-ink hover:underline"
+        className="studio-link h-8 text-left text-xs"
         onClick={() => downloadBlob(review.media, `cutstream-${review.manifest.id}-raw.${review.media.type.includes("mp4") ? "mp4" : "webm"}`)}
       >
         Download the untouched raw take

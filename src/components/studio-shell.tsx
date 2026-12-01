@@ -365,15 +365,15 @@ export function StudioShell() {
         <p>{isolated}</p>
       </footer>
       {toast ? (
-        <div className="pointer-events-none absolute inset-x-0 bottom-14 z-20 flex justify-center px-4">
+        <div key={toast.message} className="pointer-events-none absolute inset-x-0 bottom-14 z-20 flex justify-center px-4">
           <div
-            className="pointer-events-auto flex max-w-md items-start gap-3 border border-hairline bg-surface px-3 py-2 text-sm"
+            className={`studio-enter pointer-events-auto flex max-w-md items-center gap-3 rounded-panel border bg-raised py-2 pl-3.5 pr-2 text-sm shadow-[0_12px_32px_rgba(0,0,0,0.55)] ${toast.tone === "error" ? "border-rec/40" : "border-control-line"}`}
             role={toast.tone === "error" ? "alert" : "status"}
           >
             <p className="leading-5">{toast.message}</p>
             <button
               type="button"
-              className="studio-button studio-button-secondary h-8 px-2"
+              className="studio-button studio-button-secondary h-8 shrink-0 px-2.5"
               onClick={toast.dismiss}
             >
               Dismiss
