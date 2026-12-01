@@ -1,7 +1,8 @@
 "use client";
 
 import { create } from "zustand";
-import type { CaptureSource, StudioPhase } from "@/lib/types";
+import type { LiveSnapshot } from "@/lib/detectors/live-detector";
+import { DEFAULT_RULES, type CaptureSource, type DetectorRules, type StudioPhase } from "@/lib/types";
 
 interface BeginSessionInput {
   source: CaptureSource;
@@ -17,10 +18,14 @@ interface StudioState {
   warning: string | null;
   error: string | null;
   notice: string | null;
+  rules: DetectorRules;
+  /** Latest live Cut-List; kept after Stop as the last take's summary. */
+  live: LiveSnapshot | null;
   begin: (input: BeginSessionInput) => void;
   end: () => void;
   setError: (error: string | null) => void;
   setNotice: (notice: string | null) => void;
+  setLive: (live: LiveSnapshot | null) => void;
 }
 
 export const useStudioStore = create<StudioState>((set) => ({
@@ -31,6 +36,8 @@ export const useStudioStore = create<StudioState>((set) => ({
   warning: null,
   error: null,
   notice: null,
+  rules: DEFAULT_RULES,
+  live: null,
   begin: ({ source, stream, warning }) =>
     set({
       phase: "recording",
@@ -39,6 +46,7 @@ export const useStudioStore = create<StudioState>((set) => ({
       startedAt: Date.now(),
       warning,
       error: null,
+      live: null,
     }),
   end: () =>
     set({
@@ -50,4 +58,5 @@ export const useStudioStore = create<StudioState>((set) => ({
     }),
   setError: (error) => set({ error }),
   setNotice: (notice) => set({ notice }),
+  setLive: (live) => set({ live }),
 }));

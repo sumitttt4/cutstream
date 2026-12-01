@@ -1,6 +1,8 @@
 # CutStream
 
-Browser-native screen recorder. Phase 1 captures the screen and microphone, or a one-click live demo, into a studio preview.
+Browser-native screen recorder. Phase 1 captures the screen and microphone, or a one-click live demo, into a studio preview. Phase 2 detects silence and frozen screens live and builds a non-destructive Cut-List while you record.
+
+While recording: **X** cuts the last 5 s (retake), **M** starts/ends a manual cut, **Esc** stops. The bar under the preview shows live dBFS and frame-diff meters, Raw / Final / Saved time, and the cut strip.
 
 ## Run
 
