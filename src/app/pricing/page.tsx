@@ -50,7 +50,7 @@ export default function PricingPage() {
     <main className="min-h-dvh bg-canvas px-4 py-10 text-ink sm:px-6 sm:py-16">
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-12">
         <header className="flex items-center justify-between gap-4">
-          <Link href="/" className="flex items-center gap-3">
+          <Link href="/" className="-my-1 flex items-center gap-3 py-1">
             <span className="h-3 w-3 rounded-[4px] bg-accent" aria-hidden />
             <span className="text-[15px] font-bold tracking-[-0.02em]">CutStream</span>
           </Link>

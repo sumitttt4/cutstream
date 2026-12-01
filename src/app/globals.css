@@ -13,6 +13,9 @@
   --muted: #a1a1a6;
   --accent: #4f6bff;
   --accent-hover: #6680ff;
+  /* Filled buttons: a deeper blue so white text clears WCAG AA (5.3:1 / 4.6:1). */
+  --accent-fill: #3d5af1;
+  --accent-fill-hover: #4864f5;
   --accent-ink: #ffffff;
   --rec: #ef4444;
   /* Warm secondary: timeline time (playhead, mark range) and your manual cuts. */
@@ -76,6 +79,11 @@ body {
   background: color-mix(in oklab, var(--accent) 45%, transparent);
 }
 
+/*
+ * Component classes live in the components layer so Tailwind utilities on the
+ * same element (h-7, hidden, px-3 …) win, as they should.
+ */
+@layer components {
 /* ── Buttons ─────────────────────────────────────────────────────────── */
 
 .studio-button {
@@ -118,12 +126,12 @@ body {
 
 /* Glaze primary: solid blue, inset top highlight, soft drop. */
 .studio-button-primary {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: var(--accent-ink);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.18),
     0 1px 2px rgba(0, 0, 0, 0.4),
-    0 0 0 1px color-mix(in oklab, var(--accent) 80%, black);
+    0 0 0 1px color-mix(in oklab, var(--accent-fill) 80%, black);
 }
 
 .studio-button-secondary {
@@ -142,7 +150,7 @@ body {
 /* Hover only where a real pointer exists, so taps never stick. */
 @media (hover: hover) and (pointer: fine) {
   .studio-button-primary:hover:not(:disabled) {
-    background: var(--accent-hover);
+    background: var(--accent-fill-hover);
   }
 
   .studio-button-secondary:hover:not(:disabled) {
@@ -182,7 +190,8 @@ a.studio-button {
   appearance: none;
   display: block;
   width: 100%;
-  height: var(--thumb);
+  /* 24px tall hit area (WCAG 2.5.8); the 4px track stays centred. */
+  height: 1.5rem;
   margin: 0;
   background: transparent;
   cursor: pointer;
@@ -287,7 +296,10 @@ a.studio-button {
 /* Small inline secondary action (e.g. "Auto" beside a slider value). */
 .studio-chip {
   display: inline-flex;
-  height: 1.375rem;
+  flex-shrink: 0;
+  min-height: 1.75rem;
+  min-width: 1.75rem;
+  justify-content: center;
   align-items: center;
   gap: 0.25rem;
   border: 1px solid var(--control-line);
@@ -585,3 +597,4 @@ a.studio-button {
     transition: none;
   }
 }
+} /* @layer components */

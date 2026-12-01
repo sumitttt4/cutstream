@@ -1020,7 +1020,7 @@ export function TimelinePanel({
             accent
           />
         </dl>
-        <p className="hidden text-[11px] text-muted/70 md:block">
+        <p className="hidden text-[11px] text-muted md:block">
           Ctrl/⌘ scroll zoom · Shift scroll pan · + − zoom · \ fit · [ ] cuts · double-click to frame · drag
           cut edges to trim · E select edge · ⌥←→ nudge
         </p>

@@ -15,6 +15,9 @@ export function VideoStage({
   playbackBlocked,
   finishing,
   onResume,
+  onRecord,
+  onDemo,
+  busy,
 }: {
   videoRef: RefObject<HTMLVideoElement | null>;
   stream: MediaStream | null;
@@ -24,6 +27,9 @@ export function VideoStage({
   playbackBlocked: boolean;
   finishing: boolean;
   onResume: () => void;
+  onRecord: () => void;
+  onDemo: () => void;
+  busy: boolean;
 }) {
   const level = useAudioLevel(stream);
   const elapsed = useElapsed(startedAt);
@@ -60,11 +66,23 @@ export function VideoStage({
             </div>
           ) : null}
           {stream || finishing ? null : (
-            <div className="absolute inset-0 flex flex-col justify-end bg-surface p-6 sm:p-8">
-              <p className="max-w-md text-sm leading-6 text-muted">
-                Record the screen, or run the live demo. Silence and frozen screens are cut
-                while you record; Stop opens a pre-trimmed timeline.
-              </p>
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-5 bg-surface p-6 text-center sm:p-8">
+              <div className="flex flex-col gap-2">
+                <h2 className="text-xl font-semibold tracking-[-0.02em] sm:text-2xl">Start a take</h2>
+                <p className="max-w-md text-sm leading-6 text-muted">
+                  Silence and frozen screens are cut while you record. Stop opens a timeline that&apos;s already
+                  trimmed.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
+                <button type="button" className="studio-button studio-button-primary h-11 px-5" onClick={onRecord} disabled={busy}>
+                  {busy ? "Waiting for screen" : "Record your screen"}
+                </button>
+                <button type="button" className="studio-button studio-button-secondary h-11 px-5" onClick={onDemo} disabled={busy}>
+                  Try the live demo
+                </button>
+              </div>
+              <p className="text-xs text-muted">The demo plays a scripted take, no screen share needed.</p>
             </div>
           )}
           {playbackBlocked ? (
