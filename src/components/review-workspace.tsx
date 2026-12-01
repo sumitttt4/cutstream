@@ -143,7 +143,7 @@ export function ReviewWorkspace() {
     <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_352px] lg:overflow-hidden">
       <div className="min-w-0 px-4 py-5 sm:px-6 lg:overflow-y-auto lg:py-6">
         {/* One column so the stage, transport and timeline share both edges. */}
-        <div className="mx-auto flex w-full max-w-[min(100%,calc((100dvh-28rem)*16/9))] min-w-[min(100%,40rem)] flex-col gap-5">
+        <div className="mx-auto flex w-full max-w-[min(100%,calc((100dvh-29rem)*16/9))] min-w-[min(100%,40rem)] flex-col gap-5">
           <ReviewStage videoRef={videoRef} mediaUrl={review.mediaUrl} />
           <TransportBar onToggle={toggle} onCutHere={cutHere} />
           <TimelinePanel

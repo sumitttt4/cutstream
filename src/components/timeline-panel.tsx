@@ -14,6 +14,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentType, CSSProperties } from "react";
 import { formatElapsed } from "@/lib/format-elapsed";
+import { loadFilmstrip, releaseFilmstrip, type Filmstrip } from "@/lib/timeline/filmstrip";
 import { buildPeakPyramid } from "@/lib/timeline/peaks";
 import {
   centerOn,
@@ -121,6 +122,7 @@ export function TimelinePanel({
   const staticDirtyRef = useRef(true);
   const minimapDirtyRef = useRef(true);
   const reducedMotion = useRef(false);
+  const filmstripRef = useRef<Filmstrip | null>(null);
   const sceneRef = useRef({
     rawSec,
     width,
@@ -213,6 +215,7 @@ export function TimelinePanel({
             hoverCutId: scene.hoverCutId,
             sansFont: scene.fonts.sans,
             numFont: scene.fonts.num,
+            filmstrip: filmstripRef.current,
           });
         }
       }
@@ -295,6 +298,29 @@ export function TimelinePanel({
     },
     [schedule],
   );
+
+  // Filmstrip: decode thumbnails in the background; the lane fills in as they arrive.
+  useEffect(() => {
+    if (!review || !(rawSec > 0)) return;
+    const controller = new AbortController();
+    let latest: Filmstrip | null = null;
+    void loadFilmstrip(
+      review.media,
+      rawSec,
+      (strip) => {
+        latest = strip;
+        filmstripRef.current = strip;
+        staticDirtyRef.current = true;
+        schedule();
+      },
+      controller.signal,
+    );
+    return () => {
+      controller.abort();
+      if (filmstripRef.current === latest) filmstripRef.current = null;
+      releaseFilmstrip(latest);
+    };
+  }, [review, rawSec, schedule]);
 
   // New take: fit the whole take.
   useEffect(() => {

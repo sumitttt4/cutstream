@@ -1,3 +1,4 @@
+import { nearestFrameIndex, type Filmstrip } from "@/lib/timeline/filmstrip";
 import { peakRange, type PeakPyramid } from "@/lib/timeline/peaks";
 import { formatRulerTime, pxPerSec, rulerStep, type View } from "@/lib/timeline/viewport";
 import type { CutReason, CutSpan, KeptSpan } from "@/lib/types";
@@ -23,7 +24,7 @@ export interface LaneBox {
 export const LANES: readonly LaneBox[] = (() => {
   const heights: Array<[TimelineLane, number]> = [
     ["cuts", 26],
-    ["take", 34],
+    ["take", 48],
     ["audio", 46],
   ];
   let top = RULER_HEIGHT + PAD_Y;
@@ -117,6 +118,8 @@ export interface TimelineScene {
   hoverCutId: string | null;
   sansFont: string;
   numFont: string;
+  /** Thumbnails for the Take lane; null until (or unless) they decode. */
+  filmstrip: Filmstrip | null;
 }
 
 /** The per-frame overlay: playhead, pending mark range and the hover line. */
@@ -154,22 +157,28 @@ export function drawTimelineStatic(ctx: CanvasRenderingContext2D, scene: Timelin
   const [cutsLane, takeLane, audioLane] = LANES as [LaneBox, LaneBox, LaneBox];
   const removed = scene.cuts.filter((cut) => cut.active);
 
-  // Take lane.
+  // Take lane: filmstrip inside kept clips; dimmed filmstrip under removed media.
   for (const cut of removed) {
-    if (visible(cut.start, cut.end)) ghost(ctx, toX(cut.start), toX(cut.end), takeLane, width);
+    if (!visible(cut.start, cut.end)) continue;
+    const box = clipBox(toX(cut.start), toX(cut.end), width);
+    if (box) drawFilmstrip(ctx, scene, scale, box, takeLane, 0.32);
+    ghost(ctx, toX(cut.start), toX(cut.end), takeLane, width);
   }
   scene.kept.forEach((span, index) => {
     if (!visible(span.start, span.end)) return;
     const box = clipBox(toX(span.start), toX(span.end), width);
     if (!box) return;
-    clip(ctx, box.x, takeLane.top, box.w, takeLane.height, TIMELINE_COLORS.takeFill, TIMELINE_COLORS.takeStroke);
+    clip(ctx, box.x, takeLane.top, box.w, takeLane.height, TIMELINE_COLORS.takeFill, null);
+    drawFilmstrip(ctx, scene, scale, box, takeLane, 1);
+    stroke(ctx, box.x, takeLane.top, box.w, takeLane.height, TIMELINE_COLORS.takeStroke);
     label(
       ctx,
       box,
       takeLane,
       [`Clip ${index + 1} · ${(span.end - span.start).toFixed(1)}s`, `${index + 1}`],
-      `rgba(${INK}, 0.9)`,
+      `rgba(${INK}, 0.95)`,
       scene.sansFont,
+      scene.filmstrip ? "rgba(8, 12, 32, 0.72)" : null,
     );
   });
 
@@ -394,6 +403,64 @@ function drawPlayhead(ctx: CanvasRenderingContext2D, x: number, height: number) 
   ctx.fill();
 }
 
+/**
+ * Tiles 16:9 thumbnails across a clip. Tiles snap to a grid anchored at t = 0,
+ * so they stay put while panning and only re-pick frames when zooming.
+ */
+function drawFilmstrip(
+  ctx: CanvasRenderingContext2D,
+  scene: TimelineScene,
+  scale: number,
+  box: ClipBox,
+  lane: LaneBox,
+  alpha: number,
+) {
+  const strip = scene.filmstrip;
+  if (!strip || strip.frames.length === 0) return;
+  const inset = 2;
+  const thumbH = lane.height - inset * 2;
+  const thumbW = (thumbH * 16) / 9;
+  const originX = -scene.view.start * scale; // x of t = 0
+  const left = Math.max(box.x, 0);
+  const right = Math.min(box.x + box.w, scene.width);
+  if (right <= left) return;
+
+  ctx.save();
+  roundRect(ctx, box.x + 1, lane.top + 1, box.w - 2, lane.height - 2, CLIP_RADIUS - 1);
+  ctx.clip();
+  ctx.globalAlpha = alpha;
+  ctx.imageSmoothingQuality = "medium";
+  const first = Math.floor((left - originX) / thumbW);
+  for (let k = first; originX + k * thumbW < right; k += 1) {
+    const x = originX + k * thumbW;
+    const t = scene.view.start + (x + thumbW / 2) / scale;
+    const index = nearestFrameIndex(strip.frames, strip.interval, t);
+    const frame = index >= 0 ? strip.frames[index] : null;
+    if (frame) ctx.drawImage(frame, x, lane.top + inset, thumbW, thumbH);
+  }
+  // Frame edges, so the lane reads as a filmstrip at a glance.
+  ctx.fillStyle = `rgba(255, 255, 255, ${0.16 * alpha})`;
+  for (let k = first; originX + k * thumbW < right; k += 1) {
+    const x = Math.round(originX + k * thumbW);
+    if (x > left) ctx.fillRect(x, lane.top + inset, 1, thumbH);
+  }
+  ctx.globalAlpha = 1;
+  // A soft top shade keeps labels readable over bright video.
+  const shade = ctx.createLinearGradient(0, lane.top, 0, lane.top + lane.height);
+  shade.addColorStop(0, `rgba(8, 12, 32, ${0.22 * alpha})`);
+  shade.addColorStop(0.4, "rgba(8, 12, 32, 0)");
+  ctx.fillStyle = shade;
+  ctx.fillRect(left, lane.top, right - left, lane.height);
+  ctx.restore();
+}
+
+function stroke(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string) {
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1;
+  roundRect(ctx, x + 0.5, y + 0.5, w - 1, h - 1, Math.min(CLIP_RADIUS, w / 2));
+  ctx.stroke();
+}
+
 interface ClipBox {
   x: number;
   w: number;
@@ -481,14 +548,22 @@ function label(
   candidates: string[],
   color: string,
   font: string,
+  background: string | null = null,
 ) {
   const room = box.x + box.w - box.labelX;
   ctx.font = `600 10.5px ${font}`;
   ctx.textBaseline = "middle";
+  const y = lane.top + Math.min(lane.height / 2, 13);
   for (const text of candidates) {
-    if (ctx.measureText(text).width + 12 <= room) {
+    const textWidth = ctx.measureText(text).width;
+    if (textWidth + 12 <= room) {
+      if (background) {
+        ctx.fillStyle = background;
+        roundRect(ctx, box.labelX + 3, y - 8, textWidth + 7, 16, 4);
+        ctx.fill();
+      }
       ctx.fillStyle = color;
-      ctx.fillText(text, box.labelX + 6, lane.top + Math.min(lane.height / 2, 13));
+      ctx.fillText(text, box.labelX + 6.5, y);
       return;
     }
   }
