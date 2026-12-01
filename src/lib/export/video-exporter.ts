@@ -86,7 +86,9 @@ async function exportWithWebCodecs({ media, kept, onProgress, signal, maxHeight 
       bitrate: QUALITY_HIGH,
       keyFrameInterval: 2,
       // Resize during encode (free-plan cap); no extra pass over the frames.
-      ...(resize ? { transform: { width, height } } : {}),
+      // mediabunny requires `fit` when both sides are given; cappedSize already
+      // preserves the aspect ratio, so "fill" is an exact scale with no distortion.
+      ...(resize ? { transform: { width, height, fit: "fill" as const } } : {}),
     });
     output.addVideoTrack(videoSource, { frameRate: 30 });
 

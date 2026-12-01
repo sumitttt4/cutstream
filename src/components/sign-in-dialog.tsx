@@ -1,0 +1,50 @@
+"use client";
+
+import { useState } from "react";
+import { StudioDialog } from "@/components/studio-dialog";
+import { authClient } from "@/lib/auth-client";
+import { FREE_EXPORTS, FREE_MAX_HEIGHT } from "@/lib/billing/quota";
+import { useAccountStore } from "@/store/use-account-store";
+
+export function SignInDialog() {
+  const open = useAccountStore((state) => state.signInOpen);
+  const openSignIn = useAccountStore((state) => state.openSignIn);
+  const [pending, setPending] = useState<string | null>(null);
+
+  const signIn = async (provider: "google" | "github") => {
+    setPending(provider);
+    // Redirect sign-in keeps cross-origin isolation intact (no popups). The take
+    // is already saved locally, so it reopens from the recovery banner on return.
+    await authClient.signIn.social({ provider, callbackURL: window.location.pathname });
+    setPending(null);
+  };
+
+  return (
+    <StudioDialog open={open} onClose={() => openSignIn(false)} title="Sign in to export" labelledBy="sign-in-title">
+      <p className="text-sm leading-6 text-muted">
+        Recording and editing stay free without an account. Exports need one: your first{" "}
+        <span className="font-num text-ink">{FREE_EXPORTS}</span> are free, at up to{" "}
+        <span className="font-num text-ink">{FREE_MAX_HEIGHT}p</span>.
+      </p>
+      <div className="flex flex-col gap-2">
+        <button
+          type="button"
+          className="studio-button studio-button-secondary w-full"
+          onClick={() => void signIn("google")}
+          disabled={pending !== null}
+        >
+          {pending === "google" ? "Redirecting…" : "Continue with Google"}
+        </button>
+        <button
+          type="button"
+          className="studio-button studio-button-secondary w-full"
+          onClick={() => void signIn("github")}
+          disabled={pending !== null}
+        >
+          {pending === "github" ? "Redirecting…" : "Continue with GitHub"}
+        </button>
+      </div>
+      <p className="text-xs leading-5 text-muted">Your take is saved in this browser and reopens after you sign in.</p>
+    </StudioDialog>
+  );
+}

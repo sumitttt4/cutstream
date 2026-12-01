@@ -23,3 +23,33 @@ npm run check
 npm test
 npm run build
 ```
+
+## Plans: Free + Lifetime Pro
+
+Recording, review and editing are always free and need no account. Exports are metered:
+
+- **Free:** 3 trimmed-video exports per account, at up to 720p. EDL and raw-take downloads stay free.
+- **Pro · Lifetime:** one payment (via [Polar](https://polar.sh), merchant of record) for unlimited exports at full resolution.
+
+The quota is enforced on the server (Better Auth sessions + Postgres), so it can't be reset from the browser. Rendering still happens locally.
+
+Billing is off unless `NEXT_PUBLIC_BILLING_ENABLED=true`; without it the app runs as a free, account-less tool (handy for local development).
+
+### SaaS setup
+
+1. **Database:** create a Postgres database on [Neon](https://neon.tech) and set `DATABASE_URL`, then create the tables:
+
+   ```bash
+   npm run db:migrate
+   ```
+
+2. **Auth:** set `BETTER_AUTH_SECRET` (any long random string) and `BETTER_AUTH_URL` (the public app URL). Create OAuth apps with these callback URLs:
+   - Google: `<BETTER_AUTH_URL>/api/auth/callback/google` → `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`
+   - GitHub: `<BETTER_AUTH_URL>/api/auth/callback/github` → `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`
+3. **Polar** (start in the sandbox, `POLAR_SERVER=sandbox`):
+   - Create a one-time product "CutStream Pro — Lifetime" and set `POLAR_PRO_PRODUCT_ID`.
+   - Create an organization access token → `POLAR_ACCESS_TOKEN`.
+   - Add a webhook to `<BETTER_AUTH_URL>/api/auth/polar/webhooks` for `order.paid` and `order.refunded` → `POLAR_WEBHOOK_SECRET`.
+4. Set `NEXT_PUBLIC_BILLING_ENABLED=true` and `NEXT_PUBLIC_PRO_PRICE_LABEL` (e.g. `$69`; the actual charge comes from Polar).
+
+All variables are listed in [`.env.example`](.env.example). After changing the schema in `src/lib/server/db/schema.ts`, run `npm run db:generate` to create a migration.
