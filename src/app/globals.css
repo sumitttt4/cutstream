@@ -519,7 +519,7 @@ a.studio-button {
   isolation: isolate;
   background:
     radial-gradient(60% 70% at 20% 30%, rgba(79, 107, 255, 0.32), transparent 70%),
-    radial-gradient(50% 60% at 80% 40%, rgba(167, 110, 255, 0.28), transparent 70%),
+    radial-gradient(50% 60% at 80% 40%, rgba(45, 212, 191, 0.2), transparent 70%),
     radial-gradient(45% 55% at 60% 100%, rgba(255, 196, 61, 0.16), transparent 70%),
     #07070a;
 }
@@ -544,6 +544,13 @@ a.studio-button {
   -webkit-background-clip: text;
   background-clip: text;
   user-select: none;
+}
+
+/* Landing labels: sentence case, quiet, informative (no all-caps eyebrows). */
+.landing-label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted);
 }
 
 .landing-card {
