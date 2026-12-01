@@ -40,7 +40,7 @@ export function HeaderBar({
           : "Idle";
 
   return (
-    <header className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-hairline px-4 py-3 sm:px-5">
+    <header className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-hairline px-4 py-3 sm:px-6">
       <div className="mr-auto flex min-w-0 items-center gap-3">
         <span className="h-3 w-3 shrink-0 rounded-[4px] bg-accent shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]" aria-hidden />
         <h1 className="text-[15px] font-bold tracking-[-0.02em]">CutStream</h1>

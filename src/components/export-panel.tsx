@@ -74,7 +74,7 @@ export function ExportPanel({ onBeforeExport }: { onBeforeExport: () => void }) 
 
   return (
     <section className="flex flex-col gap-3" aria-label="Export">
-      <h2 className="text-sm font-medium">Export</h2>
+      <h2 className="flex h-8 items-center text-sm font-semibold tracking-[-0.01em]">Export</h2>
       <button
         type="button"
         className="studio-button studio-button-primary w-full"
