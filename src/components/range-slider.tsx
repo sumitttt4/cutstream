@@ -1,7 +1,7 @@
 "use client";
 
 import { Slider as SliderPrimitive } from "@base-ui/react/slider";
-import type { KeyboardEvent, ReactNode } from "react";
+import { useId, type KeyboardEvent, type ReactNode } from "react";
 
 /**
  * Glaze slider (Base UI): keyboard, pointer and screen-reader support from the
@@ -41,7 +41,7 @@ export function RangeSlider({
   const span = max - min || 1;
   const tick = clamp01((defaultValue - min) / span);
   const modified = Math.abs(value - defaultValue) > step / 2;
-  const id = `range-${label.toLowerCase().replace(/\s+/g, "-")}`;
+  const id = useId();
 
   return (
     <div

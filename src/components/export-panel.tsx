@@ -7,7 +7,9 @@ import { buildEdl, copyEdl, downloadBlob, downloadEdl, edlFileName } from "@/lib
 import { ExportCancelled, exportTrimmed } from "@/lib/export/video-exporter";
 import { formatElapsed } from "@/lib/format-elapsed";
 import { useAccountStore } from "@/store/use-account-store";
+import { useFrameStore } from "@/store/use-frame-store";
 import { useStudioStore } from "@/store/use-studio-store";
+import { BackgroundPicker } from "@/components/background-picker";
 import { AnimatedIcon, CopyIcon, DownloadIcon } from "@/components/ui/animated-icons";
 import { Button, buttonLinkProps } from "@/components/ui/button";
 
@@ -76,6 +78,10 @@ export function ExportPanel({ onBeforeExport }: { onBeforeExport: () => void }) 
         kept: cutList.kept,
         signal: controller.signal,
         maxHeight: claim?.maxHeight ?? null,
+        frame: (() => {
+          const { background, style } = useFrameStore.getState();
+          return background.kind === "none" ? null : { background, style };
+        })(),
         onProgress: (progress) => {
           const now = performance.now();
           if (progress < 1 && now - lastReport < 100) return;
@@ -124,6 +130,7 @@ export function ExportPanel({ onBeforeExport }: { onBeforeExport: () => void }) 
   return (
     <section className="flex flex-col gap-3" aria-label="Export">
       <h2 className="flex h-8 items-center text-sm font-semibold tracking-[-0.01em]">Export</h2>
+      <BackgroundPicker />
       <Button
         size="lg"
         variant="default"

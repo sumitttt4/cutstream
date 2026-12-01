@@ -10,13 +10,17 @@ import {
   QUALITY_HIGH,
   VideoSampleSink,
   VideoSampleSource,
+  VideoSample,
   WebMOutputFormat,
   getFirstEncodableAudioCodec,
   getFirstEncodableVideoCodec,
   type AudioCodec,
   type VideoCodec,
 } from "mediabunny";
+import type { BackgroundChoice } from "@/lib/backgrounds/types";
+import { bakeShadow, composeFrame, context2d, makeCanvas, paintWallpaper } from "@/lib/backgrounds/wallpaper-canvas";
 import { cappedSize } from "@/lib/billing/quota";
+import { framedRect, type FrameStyle, type Rect } from "@/lib/export/frame-layout";
 import type { KeptSpan } from "@/lib/types";
 
 export interface ExportRequest {
@@ -26,6 +30,31 @@ export interface ExportRequest {
   signal: AbortSignal;
   /** Render no taller than this (free plan: 720). Null or absent = source size. */
   maxHeight?: number | null;
+  /** Wallpaper behind the recording (padding, rounded corners, shadow). Absent = the raw frame. */
+  frame?: { background: BackgroundChoice; style: FrameStyle } | null;
+}
+
+/** A prepared wallpaper plus where the recording goes on it; one per export. */
+interface Framer {
+  wallpaper: OffscreenCanvas | HTMLCanvasElement;
+  canvas: OffscreenCanvas | HTMLCanvasElement;
+  rect: Rect;
+  style: FrameStyle;
+}
+
+async function prepareFramer(
+  frame: ExportRequest["frame"],
+  width: number,
+  height: number,
+  sourceWidth: number,
+  sourceHeight: number,
+): Promise<Framer | null> {
+  if (!frame || frame.background.kind === "none") return null;
+  const wallpaper = await paintWallpaper(frame.background, width, height);
+  if (!wallpaper) return null;
+  const rect = framedRect(width, height, sourceWidth, sourceHeight, frame.style.padding);
+  bakeShadow(wallpaper, rect, frame.style);
+  return { wallpaper, canvas: makeCanvas(width, height), rect, style: frame.style };
 }
 
 export interface ExportedVideo {
@@ -63,7 +92,14 @@ export async function exportTrimmed(request: ExportRequest): Promise<ExportedVid
   return exportWithMediaRecorder(request);
 }
 
-async function exportWithWebCodecs({ media, kept, onProgress, signal, maxHeight = null }: ExportRequest): Promise<ExportedVideo> {
+async function exportWithWebCodecs({
+  media,
+  kept,
+  onProgress,
+  signal,
+  maxHeight = null,
+  frame = null,
+}: ExportRequest): Promise<ExportedVideo> {
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(media) });
   try {
     const videoTrack = await input.getPrimaryVideoTrack();
@@ -73,7 +109,9 @@ async function exportWithWebCodecs({ media, kept, onProgress, signal, maxHeight 
 
     const source = { width: await videoTrack.getCodedWidth(), height: await videoTrack.getCodedHeight() };
     const { width, height } = cappedSize(source.width, source.height, maxHeight);
-    const resize = width !== source.width || height !== source.height;
+    const framer = await prepareFramer(frame, width, height, source.width, source.height);
+    // With a wallpaper the frames are composed at output size, so the encoder never resizes.
+    const resize = !framer && (width !== source.width || height !== source.height);
     const channels = decodableAudio ? await decodableAudio.getNumberOfChannels() : 0;
     const sampleRate = decodableAudio ? await decodableAudio.getSampleRate() : 0;
 
@@ -117,7 +155,7 @@ async function exportWithWebCodecs({ media, kept, onProgress, signal, maxHeight 
       for (const span of kept) {
         const offset = cursor;
         await Promise.all([
-          copyVideo(videoSink, videoSource, span, offset, signal, (done) => {
+          copyVideo(videoSink, videoSource, span, offset, signal, framer, (done) => {
             videoDone = offset + done;
             report();
           }),
@@ -170,8 +208,18 @@ async function chooseContainer(
   sampleRate: number,
 ): Promise<ContainerPlan | null> {
   const audioOptions = numberOfChannels > 0 ? { numberOfChannels, sampleRate } : null;
-  const candidates: Array<{ make: () => Mp4OutputFormat | WebMOutputFormat; extension: "mp4" | "webm"; video: VideoCodec[]; audio: AudioCodec[] }> = [
-    { make: () => new Mp4OutputFormat({ fastStart: "in-memory" }), extension: "mp4", video: ["avc", "vp9", "av1", "hevc"], audio: ["aac", "opus"] },
+  const candidates: Array<{
+    make: () => Mp4OutputFormat | WebMOutputFormat;
+    extension: "mp4" | "webm";
+    video: VideoCodec[];
+    audio: AudioCodec[];
+  }> = [
+    {
+      make: () => new Mp4OutputFormat({ fastStart: "in-memory" }),
+      extension: "mp4",
+      video: ["avc", "vp9", "av1", "hevc"],
+      audio: ["aac", "opus"],
+    },
     { make: () => new WebMOutputFormat(), extension: "webm", video: ["vp9", "vp8", "av1"], audio: ["opus", "vorbis"] },
   ];
 
@@ -191,18 +239,34 @@ async function copyVideo(
   span: KeptSpan,
   offset: number,
   signal: AbortSignal,
+  framer: Framer | null,
   progress: (seconds: number) => void,
 ): Promise<void> {
   const length = span.end - span.start;
+  const ctx = framer ? context2d(framer.canvas) : null;
   for await (const sample of sink.samples(span.start, span.end)) {
     try {
       if (signal.aborted) throw new ExportCancelled();
       const local = Math.max(0, sample.timestamp - span.start);
       if (local >= length) continue;
       const until = Math.min(length, sample.timestamp + sample.duration - span.start);
-      sample.setTimestamp(offset + local);
-      sample.setDuration(Math.max(1 / 240, until - local));
-      await source.add(sample);
+      const timestamp = offset + local;
+      const duration = Math.max(1 / 240, until - local);
+      if (framer && ctx) {
+        composeFrame(ctx, framer.wallpaper, framer.rect, framer.style, (c, r) =>
+          sample.draw(c, r.x, r.y, r.width, r.height),
+        );
+        const framed = new VideoSample(framer.canvas, { timestamp, duration });
+        try {
+          await source.add(framed);
+        } finally {
+          framed.close();
+        }
+      } else {
+        sample.setTimestamp(timestamp);
+        sample.setDuration(duration);
+        await source.add(sample);
+      }
       progress(until);
     } finally {
       sample.close();
@@ -264,6 +328,7 @@ async function exportWithMediaRecorder({
   onProgress,
   signal,
   maxHeight = null,
+  frame = null,
 }: ExportRequest): Promise<ExportedVideo> {
   if (typeof MediaRecorder === "undefined") throw new Error("This browser cannot export video.");
   const url = URL.createObjectURL(media);
@@ -279,6 +344,16 @@ async function exportWithMediaRecorder({
   canvas.height = size.height;
   const ctx = canvas.getContext("2d", { alpha: false });
   if (!ctx) throw new Error("Could not create the export canvas.");
+  const framer = await prepareFramer(frame, canvas.width, canvas.height, video.videoWidth, video.videoHeight);
+  const paint = () => {
+    if (framer) {
+      composeFrame(ctx, framer.wallpaper, framer.rect, framer.style, (c, r) =>
+        c.drawImage(video, r.x, r.y, r.width, r.height),
+      );
+    } else {
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    }
+  };
 
   const audio = new AudioContext();
   const destination = audio.createMediaStreamDestination();
@@ -299,7 +374,7 @@ async function exportWithMediaRecorder({
   let drawing = true;
   const draw = () => {
     if (!drawing) return;
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    paint();
     requestAnimationFrame(draw);
   };
 
@@ -311,7 +386,7 @@ async function exportWithMediaRecorder({
     for (const [index, span] of kept.entries()) {
       video.currentTime = span.start;
       await waitFor(video, "seeked", signal);
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      paint();
       if (index === 0) recorder.start(1000);
       else recorder.resume();
       await video.play();
