@@ -93,10 +93,10 @@ export function TimelinePanel({ onSeek, onScrubStart }: { onSeek: (time: number)
 
   return (
     <div className="flex flex-col gap-2">
-      <div ref={wrapRef} className="relative h-28 w-full select-none border border-hairline bg-surface">
+      <div ref={wrapRef} className="relative h-28 w-full select-none rounded-panel border border-hairline bg-surface">
         <canvas
           ref={canvasRef}
-          className={`absolute inset-0 h-full w-full touch-none ${busy ? "pointer-events-none opacity-60" : "cursor-pointer"}`}
+          className={`absolute inset-0 h-full w-full touch-none rounded-panel ${busy ? "pointer-events-none opacity-60" : "cursor-pointer"}`}
           aria-label="Timeline. Click the top band to restore or re-cut, drag below to scrub."
           role="img"
           onPointerDown={(event) => {
@@ -128,7 +128,7 @@ export function TimelinePanel({ onSeek, onScrubStart }: { onSeek: (time: number)
         />
         {hover ? (
           <p
-            className="pointer-events-none absolute -top-8 z-10 whitespace-nowrap border border-hairline bg-canvas px-2 py-1 font-mono text-[11px] tabular-nums text-ink"
+            className="pointer-events-none absolute bottom-1.5 z-10 whitespace-nowrap rounded-[8px] border border-control-line bg-raised px-2 py-1 font-mono text-[11px] tabular-nums text-ink shadow-[0_8px_24px_rgba(0,0,0,0.5)]"
             style={{
               left: Math.max(0, Math.min(hover.x, size.width - 8)),
               transform: hover.x > size.width / 2 ? "translateX(-100%)" : undefined,

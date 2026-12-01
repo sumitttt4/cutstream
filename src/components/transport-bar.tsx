@@ -51,14 +51,14 @@ export function TransportBar({
         </p>
       </div>
 
-      <div className="flex border border-hairline" role="radiogroup" aria-label="Preview mode">
+      <div className="flex rounded-control border border-control-line bg-surface p-0.5" role="radiogroup" aria-label="Preview mode">
         {(["auto", "raw"] as const).map((value) => (
           <button
             key={value}
             type="button"
             role="radio"
             aria-checked={mode === value}
-            className={`h-9 px-3 text-sm ${mode === value ? "bg-surface text-ink" : "text-muted hover:text-ink"}`}
+            className={`h-8 rounded-[8px] px-3 text-sm font-semibold transition-colors duration-150 ${mode === value ? "bg-raised text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]" : "studio-link"}`}
             onClick={() => setMode(value)}
           >
             {value === "auto" ? "Auto-Cut" : "Raw"}
@@ -69,7 +69,7 @@ export function TransportBar({
       <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
         <button
           type="button"
-          className={`studio-button ${markIn !== null ? "studio-button-stop border-accent" : "studio-button-secondary"}`}
+          className={`studio-button ${markIn !== null ? "studio-button-primary" : "studio-button-secondary"}`}
           onClick={onCutHere}
           disabled={busy}
           aria-pressed={markIn !== null}

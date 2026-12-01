@@ -36,7 +36,7 @@ export function CutListPanel({ onJump }: { onJump: (time: number) => void }) {
         <div className="flex gap-3 text-xs">
           <button
             type="button"
-            className="h-8 text-muted underline-offset-4 hover:text-ink hover:underline disabled:opacity-40"
+            className="studio-link h-8 disabled:opacity-40"
             onClick={() => setAllCuts(true)}
             disabled={busy || cutList.cuts.length === 0}
           >
@@ -44,7 +44,7 @@ export function CutListPanel({ onJump }: { onJump: (time: number) => void }) {
           </button>
           <button
             type="button"
-            className="h-8 text-muted underline-offset-4 hover:text-ink hover:underline disabled:opacity-40"
+            className="studio-link h-8 disabled:opacity-40"
             onClick={() => setAllCuts(false)}
             disabled={busy || cutList.cuts.length === 0}
           >
@@ -55,16 +55,16 @@ export function CutListPanel({ onJump }: { onJump: (time: number) => void }) {
       {cutList.cuts.length === 0 ? (
         <p className="text-xs leading-5 text-muted">No cuts. Lower the threshold or the minimum silence to find more.</p>
       ) : (
-        <ul className="max-h-64 overflow-y-auto border-y border-hairline">
+        <ul className="max-h-64 overflow-y-auto rounded-control border border-hairline bg-surface">
           {cutList.cuts.map((cut) => (
-            <li key={cut.id} className="flex items-center gap-2 border-b border-hairline last:border-b-0">
+            <li key={cut.id} className="flex items-center gap-2 border-b border-hairline pl-3 last:border-b-0">
               <button
                 type="button"
-                className="flex min-w-0 flex-1 items-center gap-2 py-2 text-left font-mono text-xs tabular-nums hover:bg-white/[0.03]"
+                className="flex min-w-0 flex-1 items-center gap-2 py-2.5 text-left font-mono text-xs tabular-nums"
                 onClick={() => onJump(cut.start)}
                 title="Jump to this cut"
               >
-                <span className={`h-2 w-2 shrink-0 ${cut.active ? DOT[cut.reason] : "border border-dashed border-accent/60"}`} aria-hidden />
+                <span className={`h-2 w-2 shrink-0 rounded-full ${cut.active ? DOT[cut.reason] : "border border-dashed border-accent/60"}`} aria-hidden />
                 <span className={`w-14 shrink-0 font-sans ${cut.active ? "text-ink" : "text-muted line-through"}`}>
                   {REASON[cut.reason]}
                 </span>
@@ -75,7 +75,7 @@ export function CutListPanel({ onJump }: { onJump: (time: number) => void }) {
               </button>
               <button
                 type="button"
-                className="h-8 w-16 shrink-0 text-xs text-muted hover:text-ink disabled:opacity-40"
+                className="studio-link h-8 w-16 shrink-0 text-xs font-semibold disabled:opacity-40"
                 onClick={() => toggleCut(cut.id)}
                 disabled={busy}
               >

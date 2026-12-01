@@ -45,7 +45,7 @@ export function VideoStage({
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center px-4 py-4 sm:px-5">
       <div className="flex w-full max-w-[min(100%,calc((100dvh-21rem)*16/9))] flex-col gap-3">
-        <div className="relative aspect-video bg-black">
+        <div className="relative aspect-video overflow-hidden rounded-panel border border-hairline bg-black">
           <video
             ref={videoRef}
             className="h-full w-full object-contain"
@@ -53,14 +53,14 @@ export function VideoStage({
             muted={source !== "demo"}
           />
           {finishing ? (
-            <div className="absolute inset-0 flex items-center justify-center bg-canvas">
+            <div className="studio-fade absolute inset-0 flex items-center justify-center bg-surface">
               <p className="font-mono text-sm text-muted" role="status">
                 Finishing take…
               </p>
             </div>
           ) : null}
           {stream || finishing ? null : (
-            <div className="absolute inset-0 flex flex-col justify-end bg-canvas p-6 sm:p-8">
+            <div className="absolute inset-0 flex flex-col justify-end bg-surface p-6 sm:p-8">
               <p className="max-w-md text-sm leading-6 text-muted">
                 Record the screen, or run the live demo. Silence and frozen screens are cut
                 while you record; Stop opens a pre-trimmed timeline.
@@ -80,8 +80,8 @@ export function VideoStage({
         {stream ? (
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 font-mono text-xs tabular-nums text-muted">
             <p className="text-sm text-ink">{elapsed}</p>
-            <div className="h-1 w-24 bg-white/15" aria-hidden>
-              <div className="h-full bg-accent" style={{ width: `${Math.round(level * 100)}%` }} />
+            <div className="h-1 w-24 overflow-hidden rounded-full bg-white/10" aria-hidden>
+              <div className="h-full rounded-full bg-accent" style={{ width: `${Math.round(level * 100)}%` }} />
             </div>
             <p>{detail}</p>
           </div>

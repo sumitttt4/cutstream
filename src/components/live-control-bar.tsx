@@ -97,7 +97,7 @@ export function LiveControlBar({
           </dl>
         </div>
 
-        <div className="relative h-3 w-full overflow-hidden bg-white/[0.06]" aria-hidden>
+        <div className="relative h-3 w-full overflow-hidden rounded-full bg-white/[0.06]" aria-hidden>
           {raw > 0
             ? cutList?.cuts.map((cut) => (
                 <span
@@ -115,7 +115,7 @@ export function LiveControlBar({
         <ul className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs tabular-nums text-muted">
           {REASONS.map((reason) => (
             <li key={reason} className="inline-flex items-center gap-1.5">
-              <span className={`h-2 w-2 ${REASON_FILL[reason]}`} aria-hidden />
+              <span className={`h-2 w-2 rounded-full ${REASON_FILL[reason]}`} aria-hidden />
               {REASON_LABEL[reason]} {counts.get(reason) ?? 0}
             </li>
           ))}
@@ -150,9 +150,9 @@ function Meter({ label, value, fraction }: { label: string; value: string; fract
     <div className="flex items-center gap-2">
       <dt className="text-muted">{label}</dt>
       <dd className="flex items-center gap-2 text-ink">
-        <span className="h-1 w-10 bg-white/15 sm:w-14">
+        <span className="h-1 w-10 overflow-hidden rounded-full bg-white/10 sm:w-14">
           <span
-            className="block h-full bg-ink/70"
+            className="block h-full rounded-full bg-accent"
             style={{ width: `${Math.round(Math.max(0, Math.min(1, fraction)) * 100)}%` }}
           />
         </span>

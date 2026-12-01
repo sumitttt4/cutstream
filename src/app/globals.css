@@ -1,23 +1,47 @@
 @import "tailwindcss";
 
+/*
+ * CutStream studio tokens, from Glaze's dark "solid" theme (glazeui.xyz):
+ * black canvas, near-black panels, white-alpha hairlines, one blue accent.
+ * Red (--rec) is reserved for the live recording state only.
+ */
 :root {
-  --canvas: #0a0a0a;
-  --surface: #111112;
-  --ink: #f4f4f5;
-  --muted: #a1a1aa;
-  --accent: #ef4444;
+  --canvas: #000000;
+  --surface: #0b0b0c;
+  --raised: #1a1a1a;
+  --ink: #ededed;
+  --muted: #a1a1a6;
+  --accent: #4f6bff;
+  --accent-hover: #6680ff;
+  --accent-ink: #ffffff;
+  --rec: #ef4444;
   --hairline: rgba(255, 255, 255, 0.08);
+  --control-line: rgba(255, 255, 255, 0.11);
+
+  --radius-control: 10px;
+  --radius-panel: 14px;
+
+  /* Emil Kowalski's strong curves: built-in CSS easings are too weak. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+
+  color-scheme: dark;
 }
 
 @theme inline {
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
+  --color-raised: var(--raised);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-accent: var(--accent);
+  --color-rec: var(--rec);
   --color-hairline: var(--hairline);
-  --font-sans: var(--font-instrument), "Instrument Sans", sans-serif;
-  --font-mono: var(--font-plex), "IBM Plex Mono", ui-monospace, monospace;
+  --color-control-line: var(--control-line);
+  --radius-control: var(--radius-control);
+  --radius-panel: var(--radius-panel);
+  --font-sans: var(--font-manrope), "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), "Geist Mono", ui-monospace, monospace;
 }
 
 html {
@@ -27,7 +51,15 @@ html {
 body {
   background: var(--canvas);
   color: var(--ink);
+  font-feature-settings: "ss01", "cv11";
+  -webkit-font-smoothing: antialiased;
 }
+
+::selection {
+  background: color-mix(in oklab, var(--accent) 45%, transparent);
+}
+
+/* ── Buttons ─────────────────────────────────────────────────────────── */
 
 .studio-button {
   display: inline-flex;
@@ -36,11 +68,21 @@ body {
   justify-content: center;
   gap: 0.5rem;
   border: 1px solid transparent;
-  padding-inline: 0.85rem;
+  border-radius: var(--radius-control);
+  padding-inline: 0.875rem;
   font-size: 0.875rem;
-  font-weight: 500;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   line-height: 1;
   cursor: pointer;
+  user-select: none;
+  /* Exact properties only; press feedback is fast, colour changes are plain ease. */
+  transition:
+    transform 160ms var(--ease-out),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease;
 }
 
 .studio-button:focus-visible {
@@ -57,22 +99,59 @@ body {
   transform: scale(0.97);
 }
 
+/* Glaze primary: solid blue, inset top highlight, soft drop. */
 .studio-button-primary {
   background: var(--accent);
-  color: white;
+  color: var(--accent-ink);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    0 0 0 1px color-mix(in oklab, var(--accent) 80%, black);
 }
 
 .studio-button-secondary {
-  border-color: var(--hairline);
+  border-color: var(--control-line);
   background: var(--surface);
   color: var(--ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
 .studio-button-stop {
-  border-color: var(--hairline);
-  background: transparent;
-  color: var(--accent);
+  border-color: color-mix(in oklab, var(--rec) 45%, transparent);
+  background: color-mix(in oklab, var(--rec) 12%, transparent);
+  color: #ff8a8a;
 }
+
+/* Hover only where a real pointer exists, so taps never stick. */
+@media (hover: hover) and (pointer: fine) {
+  .studio-button-primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+  }
+
+  .studio-button-secondary:hover:not(:disabled) {
+    background: var(--raised);
+    border-color: rgba(255, 255, 255, 0.16);
+  }
+
+  .studio-button-stop:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--rec) 20%, transparent);
+  }
+
+  .studio-link:hover:not(:disabled) {
+    color: var(--ink);
+  }
+}
+
+a.studio-button {
+  text-decoration: none;
+}
+
+.studio-link {
+  color: var(--muted);
+  transition: color 150ms ease;
+}
+
+/* ── Inputs ──────────────────────────────────────────────────────────── */
 
 .studio-range {
   width: 100%;
@@ -84,6 +163,7 @@ body {
 .studio-range:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+  border-radius: 4px;
 }
 
 .studio-range:disabled {
@@ -91,23 +171,37 @@ body {
   opacity: 0.4;
 }
 
-.skip-pill {
-  animation: skip-in 160ms ease-out;
+/* ── Motion ──────────────────────────────────────────────────────────── */
+
+/* Occasional UI (toasts, banners, overlays): ease-out entry, never from nothing. */
+.studio-enter {
+  transition:
+    opacity 220ms var(--ease-out),
+    transform 220ms var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
 }
 
-@keyframes skip-in {
-  from {
+.studio-fade {
+  transition: opacity 180ms var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+.skip-pill {
+  transition:
+    opacity 160ms var(--ease-out),
+    transform 160ms var(--ease-out);
+
+  @starting-style {
     opacity: 0;
     transform: translateY(-4px);
   }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-a.studio-button {
-  text-decoration: none;
 }
 
 .rec-dot {
@@ -124,13 +218,23 @@ a.studio-button {
   }
 }
 
+/* Reduced motion: keep fades that aid comprehension, drop movement. */
 @media (prefers-reduced-motion: reduce) {
-  .rec-dot,
-  .skip-pill {
+  .rec-dot {
     animation: none;
   }
 
   .studio-button:active:not(:disabled) {
     transform: none;
+  }
+
+  .studio-enter,
+  .skip-pill {
+    transition: opacity 160ms ease;
+
+    @starting-style {
+      opacity: 0;
+      transform: none;
+    }
   }
 }

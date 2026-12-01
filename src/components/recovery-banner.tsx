@@ -23,12 +23,12 @@ export function RecoveryBanner({
 
   return (
     <div
-      className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-hairline bg-surface px-4 py-2.5 sm:px-5"
+      className="studio-enter flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-hairline bg-surface px-4 py-2.5 sm:px-5"
       role="region"
       aria-label="Recover session"
     >
       <p className="mr-auto text-sm leading-5">
-        <span className={manifest.finalized ? "text-ink" : "text-accent"}>
+        <span className={`font-semibold ${manifest.finalized ? "text-ink" : "text-accent"}`}>
           {manifest.finalized ? "Last session" : "Unfinished session"}
         </span>
         <span className="font-mono text-xs tabular-nums text-muted">
