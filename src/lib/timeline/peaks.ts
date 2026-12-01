@@ -47,3 +47,22 @@ export function peakRange(pyramid: PeakPyramid, from: number, to: number): numbe
   }
   return peak;
 }
+
+/**
+ * Pure: level thresholds at the given quantiles of the take's audible hops, so
+ * waveform colour bands spread evenly whatever the recording's loudness. Long
+ * takes are subsampled (≤ 4096 hops) — the distribution is what matters.
+ */
+export function levelQuantiles(pyramid: PeakPyramid, quantiles: readonly number[], floor = 0.02): number[] {
+  const base = pyramid.levels[0];
+  if (!base || base.length === 0) return quantiles.map(() => 1);
+  const step = Math.max(1, Math.floor(base.length / 4096));
+  const audible: number[] = [];
+  for (let index = 0; index < base.length; index += step) {
+    const value = base[index] ?? 0;
+    if (value > floor) audible.push(value);
+  }
+  if (audible.length === 0) return quantiles.map(() => 1);
+  audible.sort((a, b) => a - b);
+  return quantiles.map((q) => audible[Math.min(audible.length - 1, Math.floor(q * audible.length))]!);
+}
