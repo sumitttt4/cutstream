@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HeaderBar } from "@/components/header-bar";
+import { LiveControlBar } from "@/components/live-control-bar";
 import { VideoStage } from "@/components/video-stage";
 import { startDemoSimulator } from "@/lib/capture/demo-simulator";
 import { captureErrorMessage } from "@/lib/capture/errors";
@@ -10,6 +11,7 @@ import {
   subscribeCaptureResources,
 } from "@/lib/capture/resources";
 import { startScreenCapture } from "@/lib/capture/screen-capture";
+import { startLiveDetector, type LiveDetector } from "@/lib/detectors/live-detector";
 import type { ActiveCapture } from "@/lib/types";
 import { useStudioStore } from "@/store/use-studio-store";
 
@@ -25,8 +27,12 @@ export function StudioShell() {
   const end = useStudioStore((state) => state.end);
   const setError = useStudioStore((state) => state.setError);
   const setNotice = useStudioStore((state) => state.setNotice);
+  const rules = useStudioStore((state) => state.rules);
+  const live = useStudioStore((state) => state.live);
+  const setLive = useStudioStore((state) => state.setLive);
 
   const sessionRef = useRef<ActiveCapture | null>(null);
+  const detectorRef = useRef<LiveDetector | null>(null);
   const tokenRef = useRef(0);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [busy, setBusy] = useState(false);
@@ -64,6 +70,33 @@ export function StudioShell() {
     });
   }, []);
 
+  /** Freezes the live Cut-List into the last-take summary and releases the taps. */
+  const finishDetection = useCallback(() => {
+    const detector = detectorRef.current;
+    detectorRef.current = null;
+    if (!detector) return;
+    detector.stop();
+    setLive(detector.snapshot(useStudioStore.getState().rules));
+  }, [setLive]);
+
+  const startDetection = useCallback(
+    (capture: ActiveCapture) => {
+      const token = tokenRef.current;
+      void startLiveDetector(capture.stream)
+        .then((detector) => {
+          if (tokenRef.current !== token || sessionRef.current !== capture) {
+            detector.stop();
+            return;
+          }
+          detectorRef.current = detector;
+        })
+        .catch(() => {
+          if (tokenRef.current === token) setNotice("Live cut detection could not start.");
+        });
+    },
+    [setNotice],
+  );
+
   const stop = useCallback(() => {
     tokenRef.current += 1;
     const current = sessionRef.current;
@@ -71,13 +104,29 @@ export function StudioShell() {
     setBusy(false);
     setPlaybackBlocked(false);
     clearPreview();
+    finishDetection();
     current?.stop();
     end();
-  }, [clearPreview, end]);
+  }, [clearPreview, end, finishDetection]);
+
+  const retake = useCallback(() => {
+    const detector = detectorRef.current;
+    if (!detector) return;
+    detector.markRetake();
+    setLive(detector.snapshot(useStudioStore.getState().rules));
+  }, [setLive]);
+
+  const toggleManual = useCallback(() => {
+    const detector = detectorRef.current;
+    if (!detector) return;
+    detector.toggleManual();
+    setLive(detector.snapshot(useStudioStore.getState().rules));
+  }, [setLive]);
 
   const adopt = useCallback(
     (capture: ActiveCapture) => {
       const previous = sessionRef.current;
+      finishDetection();
       sessionRef.current = capture;
       if (previous && previous !== capture) previous.stop();
       playPreview(capture);
@@ -86,9 +135,10 @@ export function StudioShell() {
         stream: capture.stream,
         warning: capture.warning,
       });
+      startDetection(capture);
       if (capture.warning) setNotice(capture.warning);
     },
-    [begin, playPreview, setNotice],
+    [begin, finishDetection, playPreview, setNotice, startDetection],
   );
 
   const record = useCallback(() => {
@@ -104,6 +154,7 @@ export function StudioShell() {
         if (sessionRef.current) sessionRef.current = null;
         setPlaybackBlocked(false);
         clearPreview();
+        finishDetection();
         end();
         setNotice("Screen sharing ended.");
       },
@@ -122,7 +173,7 @@ export function StudioShell() {
       .finally(() => {
         if (tokenRef.current === token) setBusy(false);
       });
-  }, [adopt, busy, clearPreview, end, setError, setNotice]);
+  }, [adopt, busy, clearPreview, end, finishDetection, setError, setNotice]);
 
   const demo = useCallback(() => {
     if (busy) return;
@@ -160,6 +211,8 @@ export function StudioShell() {
 
   useEffect(() => {
     return () => {
+      detectorRef.current?.stop();
+      detectorRef.current = null;
       sessionRef.current?.stop();
       sessionRef.current = null;
     };
@@ -167,14 +220,35 @@ export function StudioShell() {
 
   useEffect(() => {
     if (phase !== "recording") return;
+    const tick = () => {
+      const detector = detectorRef.current;
+      if (detector) setLive(detector.snapshot(rules));
+    };
+    tick();
+    const id = window.setInterval(tick, 250);
+    return () => window.clearInterval(id);
+  }, [phase, rules, setLive]);
+
+  useEffect(() => {
+    if (phase !== "recording") return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.repeat) return;
-      event.preventDefault();
-      stop();
+      if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (isTypingTarget(event.target)) return;
+      const key = event.key.toLowerCase();
+      if (event.key === "Escape") {
+        event.preventDefault();
+        stop();
+      } else if (key === "x") {
+        event.preventDefault();
+        retake();
+      } else if (key === "m") {
+        event.preventDefault();
+        toggleManual();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [phase, stop]);
+  }, [phase, retake, stop, toggleManual]);
 
   useEffect(() => {
     if (!notice) return;
@@ -207,6 +281,12 @@ export function StudioShell() {
         playbackBlocked={playbackBlocked}
         onResume={resume}
       />
+      <LiveControlBar
+        live={live}
+        recording={phase === "recording"}
+        onRetake={retake}
+        onManual={toggleManual}
+      />
       <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline px-4 py-2.5 font-mono text-xs tabular-nums text-muted sm:px-5">
         <p>
           {resources.liveTracks} live tracks · {resources.audioContexts} audio contexts
@@ -232,6 +312,11 @@ export function StudioShell() {
       ) : null}
     </div>
   );
+}
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
 }
 
 function subscribeIsolation() {

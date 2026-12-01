@@ -21,8 +21,20 @@ export const DEFAULT_RULES: DetectorRules = {
   minSilenceSec: 0.5,
   minSoundSec: 0.1,
   paddingSec: 0.12,
-  idleDiffPct: 1.5,
+  // Mean absolute RGB delta % at 64×36 per 250 ms. Measured on the demo:
+  // typing reads 0.01–0.04 %, a frozen screen 0.00 %. 1.5 % would only see scrolls.
+  idleDiffPct: 0.01,
 };
+
+/** Envelope hop shared by the audio and motion envelopes (50 ms = 20 Hz). */
+export const HOP_SEC = 0.05;
+
+/** A raw span from a detector or a live hotkey, before merging. */
+export interface DetectedSpan {
+  start: number;
+  end: number;
+  reason: CutReason;
+}
 
 export interface CutSpan {
   id: string;

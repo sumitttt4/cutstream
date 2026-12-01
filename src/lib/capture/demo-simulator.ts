@@ -6,6 +6,7 @@ import { watchAudioContext, watchTrack, releaseTrack } from "@/lib/capture/resou
 const WIDTH = 1280;
 const HEIGHT = 720;
 const CHARS_PER_SECOND = 18;
+const HOLD_CHARS = CHARS_PER_SECOND * 2;
 
 const LINES = [
   "function keepSpeech(levelDb: number) {",
@@ -168,7 +169,8 @@ function createVoice(audio: AudioContext, destination: MediaStreamAudioDestinati
     setSpeaking(speaking: boolean, elapsed: number) {
       const syllable = Math.sin(elapsed * Math.PI * 8);
       const shaped = speaking ? Math.max(0, syllable) ** 1.4 : 0;
-      const level = shaped * 0.9;
+      // Speech peaks land around -24 dBFS, well above the -38 dBFS gate.
+      const level = shaped * 3.6;
       voiceGain.gain.setTargetAtTime(level, audio.currentTime, 0.03);
       if (speaking) {
         const pitch = 128 + Math.sin(elapsed * 3.1) * 18;
@@ -216,7 +218,9 @@ function paint(
   ctx.fillText(label, WIDTH - 28, 32);
   ctx.textAlign = "left";
 
-  const budget = Math.min(totalChars(), Math.floor(activeSeconds(elapsed) * CHARS_PER_SECOND));
+  // Typing restarts after a short hold so long demos keep producing motion.
+  const typed = Math.floor(activeSeconds(elapsed) * CHARS_PER_SECOND);
+  const budget = Math.min(totalChars(), typed % (totalChars() + HOLD_CHARS));
   let remaining = budget;
   let cursorLine = 0;
   let cursorColumn = 0;

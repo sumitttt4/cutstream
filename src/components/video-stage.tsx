@@ -42,7 +42,7 @@ export function VideoStage({
 
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center px-4 py-4 sm:px-5">
-      <div className="flex w-full max-w-[min(100%,calc((100dvh-11rem)*16/9))] flex-col gap-3">
+      <div className="flex w-full max-w-[min(100%,calc((100dvh-21rem)*16/9))] flex-col gap-3">
         <div className="relative aspect-video bg-black">
           <video
             ref={videoRef}
