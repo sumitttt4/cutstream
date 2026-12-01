@@ -4,6 +4,7 @@ import { Check } from "lucide-react";
 import { PricingCta } from "@/components/pricing-cta";
 import { PRO_PRICE_LABEL } from "@/lib/billing/client";
 import { FREE_EXPORTS, FREE_MAX_HEIGHT } from "@/lib/billing/quota";
+import { buttonLinkProps } from "@/components/ui/button";
 
 export const metadata: Metadata = {
   title: "Pricing · CutStream",
@@ -51,10 +52,10 @@ export default function PricingPage() {
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-12">
         <header className="flex items-center justify-between gap-4">
           <Link href="/" className="-my-1 flex items-center gap-3 py-1">
-            <span className="h-3 w-3 rounded-[4px] bg-accent" aria-hidden />
+            <span className="h-3 w-3 rounded-[4px] bg-primary" aria-hidden />
             <span className="text-[15px] font-bold tracking-[-0.02em]">CutStream</span>
           </Link>
-          <Link href="/studio" className="studio-button studio-button-secondary">
+          <Link href="/studio" {...buttonLinkProps("outline")}>
             Open the studio
           </Link>
         </header>
@@ -64,7 +65,7 @@ export default function PricingPage() {
             Free forever to record and edit.
             <br className="hidden sm:block" /> Pay once for unlimited exports.
           </h1>
-          <p className="mx-auto max-w-xl text-pretty text-sm leading-6 text-muted sm:text-base">
+          <p className="mx-auto max-w-xl text-pretty text-sm leading-6 text-muted-foreground sm:text-base">
             CutStream cuts silence and frozen screens while you record. No subscription: Pro is a single payment.
           </p>
         </section>
@@ -74,22 +75,22 @@ export default function PricingPage() {
             <div className="flex flex-col gap-1">
               <h2 className="text-lg font-bold">Free</h2>
               <p className="font-num text-3xl font-semibold tabular-nums">$0</p>
-              <p className="text-sm text-muted">Forever. Sign in only when you export.</p>
+              <p className="text-sm text-muted-foreground">Forever. Sign in only when you export.</p>
             </div>
             <PlanList items={FREE} />
-            <Link href="/studio" className="studio-button studio-button-secondary mt-auto w-full">
+            <Link href="/studio" {...buttonLinkProps("outline", "lg", "mt-auto w-full")}>
               Start recording
             </Link>
           </article>
 
-          <article className="relative flex flex-col gap-5 rounded-panel border border-accent/60 bg-surface p-6 shadow-[0_0_0_1px_rgba(79,107,255,0.25),0_24px_60px_rgba(79,107,255,0.12)]">
+          <article className="relative flex flex-col gap-5 rounded-panel border border-primary/60 bg-surface p-6 shadow-[0_0_0_1px_rgba(79,107,255,0.25),0_24px_60px_rgba(79,107,255,0.12)]">
             <span className="absolute right-5 top-5 rounded-full border border-amber/40 bg-amber/10 px-2.5 py-0.5 text-[11px] font-semibold text-amber">
               Pay once
             </span>
             <div className="flex flex-col gap-1">
               <h2 className="text-lg font-bold">Pro · Lifetime</h2>
               <p className="font-num text-3xl font-semibold tabular-nums">{PRO_PRICE_LABEL}</p>
-              <p className="text-sm text-muted">One payment. Yours for good.</p>
+              <p className="text-sm text-muted-foreground">One payment. Yours for good.</p>
             </div>
             <PlanList items={PRO} accent />
             <div className="mt-auto">
@@ -102,7 +103,7 @@ export default function PricingPage() {
           {FAQ.map((item) => (
             <div key={item.q} className="flex flex-col gap-1.5">
               <h3 className="text-sm font-semibold">{item.q}</h3>
-              <p className="text-sm leading-6 text-muted">{item.a}</p>
+              <p className="text-sm leading-6 text-muted-foreground">{item.a}</p>
             </div>
           ))}
         </section>
@@ -116,7 +117,11 @@ function PlanList({ items, accent = false }: { items: string[]; accent?: boolean
     <ul className="flex flex-col gap-2.5 text-sm">
       {items.map((item) => (
         <li key={item} className="flex items-start gap-2.5">
-          <Check size={15} className={`mt-0.5 shrink-0 ${accent ? "text-accent" : "text-muted"}`} aria-hidden />
+          <Check
+            size={15}
+            className={`mt-0.5 shrink-0 ${accent ? "text-primary" : "text-muted-foreground"}`}
+            aria-hidden
+          />
           {item}
         </li>
       ))}

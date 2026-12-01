@@ -6,6 +6,7 @@ import { RangeSlider } from "@/components/range-slider";
 import { suggestThresholdDb } from "@/lib/detectors/adaptive-threshold";
 import { DEFAULT_RULES, type DetectorRules } from "@/lib/types";
 import { useStudioStore } from "@/store/use-studio-store";
+import { Button } from "@/components/ui/button";
 
 const KEY_BURST_MS = 800;
 // Only keys that move a slider checkpoint; Ctrl/⌘ Z must reach undo untouched.
@@ -24,15 +25,63 @@ interface SliderSpec {
 }
 
 const SILENCE_SLIDERS: SliderSpec[] = [
-  { key: "thresholdDb", label: "Threshold", min: -70, max: -10, step: 1, unit: "dBFS", digits: 0 },
-  { key: "hysteresisDb", label: "Hysteresis", min: 0, max: 12, step: 0.5, unit: "dB", digits: 1 },
-  { key: "minSilenceSec", label: "Min silence", min: 0.1, max: 3, step: 0.05, unit: "s", digits: 2 },
-  { key: "minSoundSec", label: "Min sound", min: 0, max: 0.5, step: 0.01, unit: "s", digits: 2 },
-  { key: "paddingSec", label: "Padding", min: 0, max: 0.5, step: 0.01, unit: "s", digits: 2 },
+  {
+    key: "thresholdDb",
+    label: "Threshold",
+    min: -70,
+    max: -10,
+    step: 1,
+    unit: "dBFS",
+    digits: 0,
+  },
+  {
+    key: "hysteresisDb",
+    label: "Hysteresis",
+    min: 0,
+    max: 12,
+    step: 0.5,
+    unit: "dB",
+    digits: 1,
+  },
+  {
+    key: "minSilenceSec",
+    label: "Min silence",
+    min: 0.1,
+    max: 3,
+    step: 0.05,
+    unit: "s",
+    digits: 2,
+  },
+  {
+    key: "minSoundSec",
+    label: "Min sound",
+    min: 0,
+    max: 0.5,
+    step: 0.01,
+    unit: "s",
+    digits: 2,
+  },
+  {
+    key: "paddingSec",
+    label: "Padding",
+    min: 0,
+    max: 0.5,
+    step: 0.01,
+    unit: "s",
+    digits: 2,
+  },
 ];
 
 const IDLE_SLIDERS: SliderSpec[] = [
-  { key: "idleDiffPct", label: "Motion below", min: 0, max: 0.2, step: 0.002, unit: "%", digits: 3 },
+  {
+    key: "idleDiffPct",
+    label: "Motion below",
+    min: 0,
+    max: 0.2,
+    step: 0.002,
+    unit: "%",
+    digits: 3,
+  },
 ];
 
 export function RulesSidebar() {
@@ -166,23 +215,22 @@ function Toggle({
   onChange: (value: boolean) => void;
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      size="lg"
+      variant={checked ? "outline" : "ghost"}
       role="switch"
       aria-checked={checked}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`studio-button studio-button-secondary justify-between px-3 text-sm ${
-        checked ? "text-ink" : "bg-transparent text-muted shadow-none"
-      }`}
+      className={`justify-between px-3 text-sm font-medium ${checked ? "text-ink" : "text-muted-foreground"}`}
     >
       {label}
       <span
         className={`h-2 w-2 rounded-full transition-colors duration-150 ${
-          checked ? "bg-accent shadow-[0_0_8px_var(--accent)]" : "bg-white/20"
+          checked ? "bg-primary shadow-[0_0_8px_var(--primary)]" : "bg-white/20"
         }`}
         aria-hidden
       />
-    </button>
+    </Button>
   );
 }

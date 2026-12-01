@@ -8,6 +8,7 @@ import rulesShot from "@/assets/landing/rules.jpg";
 import timelineShot from "@/assets/landing/timeline.jpg";
 import { WaveformShader } from "@/components/landing/waveform-shader";
 import { FREE_EXPORTS, FREE_MAX_HEIGHT } from "@/lib/billing/quota";
+import { buttonLinkProps } from "@/components/ui/button";
 
 /*
  * Landing page. Layout language: a framed 1120px column with hairline rails,
@@ -17,7 +18,14 @@ import { FREE_EXPORTS, FREE_MAX_HEIGHT } from "@/lib/billing/quota";
  * Colours and type follow CLAUDE.md (no violet on marketing pages).
  */
 
-const RAIL = ["Live silence cuts", "Idle-screen detection", "Retake hotkey", "Drag-to-trim", "Filmstrip timeline", "WebCodecs export"];
+const RAIL = [
+  "Live silence cuts",
+  "Idle-screen detection",
+  "Retake hotkey",
+  "Drag-to-trim",
+  "Filmstrip timeline",
+  "WebCodecs export",
+];
 
 interface Feature {
   meta: string;
@@ -168,7 +176,7 @@ export function LandingPage() {
 function Logo() {
   return (
     <Link href="/" className="-my-1 flex items-center gap-2.5 py-1" aria-label="CutStream home">
-      <span className="h-3 w-3 rounded-[4px] bg-accent shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]" aria-hidden />
+      <span className="h-3 w-3 rounded-[4px] bg-primary shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]" aria-hidden />
       <span className="text-[15px] font-bold tracking-[-0.02em]">CutStream</span>
     </Link>
   );
@@ -179,7 +187,7 @@ function Nav() {
     <header className="sticky top-0 z-40 border-b border-hairline bg-canvas/80 backdrop-blur-md">
       <div className="landing-frame flex h-16 items-center justify-between gap-4 px-4 sm:px-6">
         <Logo />
-        <nav aria-label="Main" className="hidden items-center gap-3 text-sm text-muted md:flex">
+        <nav aria-label="Main" className="hidden items-center gap-3 text-sm text-muted-foreground md:flex">
           <a className="studio-link px-2 py-2.5" href="#features">
             Features
           </a>
@@ -194,7 +202,7 @@ function Nav() {
           </a>
         </nav>
         <div className="flex items-center gap-2">
-          <Link href="/studio" className="studio-button studio-button-primary">
+          <Link href="/studio" {...buttonLinkProps("default")}>
             Open studio
             <ArrowRight size={15} aria-hidden />
           </Link>
@@ -212,7 +220,9 @@ function Hero() {
       {/* Soft scrim keeps the headline legible over the ribbons. */}
       <div
         className="absolute inset-0 -z-10"
-        style={{ background: "radial-gradient(70% 55% at 50% 30%, rgba(0,0,0,0.82), rgba(0,0,0,0.35) 60%, transparent 85%)" }}
+        style={{
+          background: "radial-gradient(70% 55% at 50% 30%, rgba(0,0,0,0.82), rgba(0,0,0,0.35) 60%, transparent 85%)",
+        }}
         aria-hidden
       />
       <div className="studio-enter flex min-h-[640px] flex-col items-center gap-7 px-4 pb-64 pt-20 text-center sm:min-h-[760px] sm:px-6 sm:pb-80 sm:pt-24">
@@ -224,20 +234,22 @@ function Hero() {
           <br />
           <span
             className="bg-clip-text text-transparent"
-            style={{ backgroundImage: "linear-gradient(90deg, #60a5fa 0%, #38bdf8 50%, #2dd4bf 100%)" }}
+            style={{
+              backgroundImage: "linear-gradient(90deg, #60a5fa 0%, #38bdf8 50%, #2dd4bf 100%)",
+            }}
           >
             Ship it already cut.
           </span>
         </h1>
-        <p className="max-w-[36rem] text-pretty text-base leading-7 text-muted sm:text-lg">
+        <p className="max-w-[36rem] text-pretty text-base leading-7 text-muted-foreground sm:text-lg">
           CutStream removes silence, frozen screens and fumbled takes while you record. Hit stop and your timeline is
           already trimmed, all in your browser.
         </p>
-        <Link href="/studio" className="studio-button studio-button-primary h-12 px-6 text-[15px]">
+        <Link href="/studio" {...buttonLinkProps("default", "lg", "h-12 px-6 text-[15px]")}>
           Try the live demo
           <ArrowRight size={16} aria-hidden />
         </Link>
-        <p className="text-sm text-muted">Free to record and edit. No account until you export.</p>
+        <p className="text-sm text-muted-foreground">Free to record and edit. No account until you export.</p>
       </div>
     </section>
   );
@@ -245,7 +257,10 @@ function Hero() {
 
 function Workbench() {
   return (
-    <section className="landing-corners landing-grain border-t border-hairline px-3 py-8 sm:px-8 sm:py-12" aria-label="Product">
+    <section
+      className="landing-corners landing-grain border-t border-hairline px-3 py-8 sm:px-8 sm:py-12"
+      aria-label="Product"
+    >
       <figure className="overflow-hidden rounded-panel border border-white/12 bg-black shadow-[0_40px_120px_rgba(0,0,0,0.7)]">
         <div className="flex items-center justify-between gap-3 border-b border-hairline bg-surface px-3.5 py-2.5">
           <div className="flex items-center gap-1.5" aria-hidden>
@@ -264,7 +279,7 @@ function Workbench() {
           priority
           className="block h-auto w-full"
         />
-        <figcaption className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-3.5 py-2.5 text-xs text-muted">
+        <figcaption className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-3.5 py-2.5 text-xs text-muted-foreground">
           <span>Real screenshot of the studio after a demo take.</span>
           <span className="font-num tabular-nums">
             <span className="text-ink">24.0 s</span> recorded → <span className="text-amber">6.8 s</span> kept
@@ -277,12 +292,15 @@ function Workbench() {
 
 function FeatureRail() {
   return (
-    <section className="grid grid-cols-2 border-t border-hairline sm:grid-cols-3 lg:grid-cols-7" aria-label="Highlights">
+    <section
+      className="grid grid-cols-2 border-t border-hairline sm:grid-cols-3 lg:grid-cols-7"
+      aria-label="Highlights"
+    >
       <a
         href="#features"
         className="col-span-2 flex items-center gap-3 border-b border-hairline px-5 py-6 text-sm sm:col-span-3 lg:col-span-1 lg:border-b-0 lg:border-r"
       >
-        <span className="leading-5 text-muted">
+        <span className="leading-5 text-muted-foreground">
           Built for
           <br />
           <span className="text-ink">screen recordings</span>
@@ -305,10 +323,13 @@ function FeatureRail() {
 function SectionHeading({ id, title, body }: { id: string; title: string; body: string }) {
   return (
     <div className="px-5 pb-12 pt-16 sm:px-16 sm:pb-14 sm:pt-24">
-      <h2 id={id} className="max-w-3xl scroll-mt-24 text-balance text-4xl font-medium leading-[1.04] tracking-[-0.04em] sm:text-[3.15rem]">
+      <h2
+        id={id}
+        className="max-w-3xl scroll-mt-24 text-balance text-4xl font-medium leading-[1.04] tracking-[-0.04em] sm:text-[3.15rem]"
+      >
         {title}
       </h2>
-      <p className="mt-5 max-w-xl text-pretty leading-7 text-muted">{body}</p>
+      <p className="mt-5 max-w-xl text-pretty leading-7 text-muted-foreground">{body}</p>
     </div>
   );
 }
@@ -348,10 +369,10 @@ function Features() {
             </div>
             <div className="flex flex-col gap-2">
               <h3 className="text-xl font-semibold tracking-[-0.02em]">{feature.title}</h3>
-              <p className="text-pretty text-sm leading-6 text-muted">{feature.body}</p>
+              <p className="text-pretty text-sm leading-6 text-muted-foreground">{feature.body}</p>
             </div>
             <div className="mt-auto flex items-center justify-between gap-3 border-t border-hairline pt-4">
-              <ul className="flex flex-wrap gap-x-3 gap-y-2 text-xs text-muted">
+              <ul className="flex flex-wrap gap-x-3 gap-y-2 text-xs text-muted-foreground">
                 {feature.keys.map(([key, label]) => (
                   <li key={key} className="flex items-center gap-1.5">
                     <kbd className="rounded-[5px] border border-control-line bg-surface px-1.5 py-0.5 font-num text-[11px] text-ink">
@@ -376,12 +397,15 @@ function HowItWorks() {
   return (
     <section className="landing-corners" aria-labelledby="how">
       <div className="scroll-mt-20 px-5 pb-12 pt-16 sm:px-16 sm:pb-14 sm:pt-24">
-        <h2 id="how" className="max-w-3xl scroll-mt-24 text-balance text-4xl font-medium leading-[1.04] tracking-[-0.04em] sm:text-[3.15rem]">
+        <h2
+          id="how"
+          className="max-w-3xl scroll-mt-24 text-balance text-4xl font-medium leading-[1.04] tracking-[-0.04em] sm:text-[3.15rem]"
+        >
           From raw take
           <br />
           to ready in three steps.
         </h2>
-        <p className="mt-5 max-w-xl text-pretty leading-7 text-muted">
+        <p className="mt-5 max-w-xl text-pretty leading-7 text-muted-foreground">
           No upload queue, no render farm, no editing session afterwards.
         </p>
       </div>
@@ -393,10 +417,14 @@ function HowItWorks() {
               key={step.index}
               className={`flex flex-col gap-4 border-hairline p-6 sm:p-8 ${index < STEPS.length - 1 ? "border-b md:border-b-0 md:border-r" : ""}`}
             >
-              <Icon size={22} className={index === 0 ? "text-rec" : index === 1 ? "text-amber" : "text-teal"} aria-hidden />
+              <Icon
+                size={22}
+                className={index === 0 ? "text-rec" : index === 1 ? "text-amber" : "text-teal"}
+                aria-hidden
+              />
               <p className="landing-label font-num tabular-nums">{step.index}</p>
               <h3 className="text-xl font-semibold tracking-[-0.02em]">{step.title}</h3>
-              <p className="text-pretty text-sm leading-6 text-muted">{step.body}</p>
+              <p className="text-pretty text-sm leading-6 text-muted-foreground">{step.body}</p>
             </li>
           );
         })}
@@ -407,27 +435,33 @@ function HowItWorks() {
 
 function LocalFirst() {
   return (
-    <section className="landing-corners grid gap-10 bg-surface px-5 py-16 sm:px-16 sm:py-20 lg:grid-cols-[1fr_1.05fr] lg:items-center" aria-labelledby="local-title">
+    <section
+      className="landing-corners grid gap-10 bg-surface px-5 py-16 sm:px-16 sm:py-20 lg:grid-cols-[1fr_1.05fr] lg:items-center"
+      aria-labelledby="local-title"
+    >
       <div className="flex flex-col gap-5">
-        <h2 id="local-title" className="text-balance text-4xl font-medium leading-[1.04] tracking-[-0.04em] sm:text-[3.15rem]">
+        <h2
+          id="local-title"
+          className="text-balance text-4xl font-medium leading-[1.04] tracking-[-0.04em] sm:text-[3.15rem]"
+        >
           Your recordings never leave your browser.
         </h2>
-        <p className="max-w-md text-pretty leading-7 text-muted">
+        <p className="max-w-md text-pretty leading-7 text-muted-foreground">
           Takes are written to the browser&apos;s private file system as you record, so a crash or reload loses at most
           a second. Cuts are an edit list on top: the recording itself is never modified.
         </p>
         <div className="flex flex-wrap gap-2.5">
-          <Link href="/studio" className="studio-button studio-button-secondary">
+          <Link href="/studio" {...buttonLinkProps("outline")}>
             Open the studio
           </Link>
-          <a href="#faq" className="studio-button studio-button-secondary">
+          <a href="#faq" {...buttonLinkProps("outline")}>
             Read the FAQ
           </a>
         </div>
       </div>
       <div className="overflow-hidden rounded-panel border border-control-line bg-black">
         <div className="flex items-center justify-between gap-3 border-b border-hairline px-4 py-3">
-          <p className="flex items-center gap-2 font-mono text-xs text-muted">
+          <p className="flex items-center gap-2 font-mono text-xs text-muted-foreground">
             <HardDrive size={13} aria-hidden />
             cutstream-sessions / your-take
           </p>
@@ -437,11 +471,11 @@ function LocalFirst() {
           {STORAGE.map((file) => (
             <li key={file.name} className="flex items-center justify-between gap-4 px-4 py-3 text-xs">
               <span className="font-mono text-ink">{file.name}</span>
-              <span className="text-right text-muted">{file.note}</span>
+              <span className="text-right text-muted-foreground">{file.note}</span>
             </li>
           ))}
         </ul>
-        <p className="flex items-center gap-2 border-t border-hairline bg-surface px-4 py-2.5 text-xs text-muted">
+        <p className="flex items-center gap-2 border-t border-hairline bg-surface px-4 py-2.5 text-xs text-muted-foreground">
           <ShieldCheck size={13} className="text-teal" aria-hidden />
           Stays on this device. Recoverable after a crash.
         </p>
@@ -454,10 +488,13 @@ function Faq() {
   return (
     <section className="landing-corners grid gap-8 lg:grid-cols-[0.85fr_1.15fr]" aria-labelledby="faq">
       <div className="px-5 pt-16 sm:px-16 sm:pt-24 lg:pb-24">
-        <h2 id="faq" className="scroll-mt-24 text-balance text-4xl font-medium leading-[1.04] tracking-[-0.04em] sm:text-[3.15rem]">
+        <h2
+          id="faq"
+          className="scroll-mt-24 text-balance text-4xl font-medium leading-[1.04] tracking-[-0.04em] sm:text-[3.15rem]"
+        >
           Questions before you hit record.
         </h2>
-        <p className="mt-5 max-w-sm text-pretty leading-7 text-muted">
+        <p className="mt-5 max-w-sm text-pretty leading-7 text-muted-foreground">
           About privacy, browsers, and what Free and Pro include.{" "}
           <Link href="/pricing" className="text-ink underline decoration-white/30 underline-offset-4">
             Compare plans
@@ -470,9 +507,9 @@ function Faq() {
           <details key={item.q} className="landing-faq border-b border-hairline">
             <summary className="flex items-center justify-between gap-4 px-5 py-5 text-[15px] font-medium sm:px-10">
               {item.q}
-              <Plus size={16} className="landing-faq-icon shrink-0 text-muted" aria-hidden />
+              <Plus size={16} className="landing-faq-icon shrink-0 text-muted-foreground" aria-hidden />
             </summary>
-            <p className="max-w-xl px-5 pb-6 text-pretty text-sm leading-6 text-muted sm:px-10">{item.a}</p>
+            <p className="max-w-xl px-5 pb-6 text-pretty text-sm leading-6 text-muted-foreground sm:px-10">{item.a}</p>
           </details>
         ))}
       </div>
@@ -489,10 +526,15 @@ function ClosingCta() {
       <WaveformShader variant="calm" className="absolute inset-0 -z-20" />
       <div
         className="absolute inset-0 -z-10"
-        style={{ background: "linear-gradient(90deg, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.45) 55%, rgba(0,0,0,0.1) 100%)" }}
+        style={{
+          background: "linear-gradient(90deg, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.45) 55%, rgba(0,0,0,0.1) 100%)",
+        }}
         aria-hidden
       />
-      <h2 id="cta-title" className="max-w-4xl text-balance text-5xl font-semibold leading-[0.98] tracking-[-0.05em] sm:text-7xl">
+      <h2
+        id="cta-title"
+        className="max-w-4xl text-balance text-5xl font-semibold leading-[0.98] tracking-[-0.05em] sm:text-7xl"
+      >
         Your next take is already edited.
       </h2>
       <div className="flex flex-wrap gap-2.5">
@@ -513,7 +555,7 @@ function Footer() {
       <div className="grid gap-10 px-5 py-12 sm:grid-cols-[1.4fr_1fr_1fr] sm:px-16">
         <div className="flex flex-col gap-3">
           <Logo />
-          <p className="max-w-xs text-sm leading-6 text-muted">
+          <p className="max-w-xs text-sm leading-6 text-muted-foreground">
             The screen recorder that cuts dead air while you record.
           </p>
         </div>

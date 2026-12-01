@@ -5,6 +5,7 @@ import { formatElapsed } from "@/lib/format-elapsed";
 import { watchAudioContext } from "@/lib/capture/resources";
 import type { CaptureSource } from "@/lib/types";
 import type { RefObject } from "react";
+import { Button } from "@/components/ui/button";
 
 export function VideoStage({
   videoRef,
@@ -36,8 +37,7 @@ export function VideoStage({
   const videoTrack = stream?.getVideoTracks()[0] ?? null;
   const audioCount = stream?.getAudioTracks().length ?? 0;
   const settings = videoTrack?.getSettings();
-  const size =
-    settings?.width && settings?.height ? `${settings.width}×${settings.height}` : null;
+  const size = settings?.width && settings?.height ? `${settings.width}×${settings.height}` : null;
 
   const detail = [
     source === "demo" ? "Demo audio" : "Preview muted",
@@ -52,15 +52,10 @@ export function VideoStage({
     <div className="flex min-h-0 flex-1 items-center justify-center px-4 py-5 sm:px-6">
       <div className="flex w-full max-w-[min(100%,calc((100dvh-21rem)*16/9))] flex-col gap-3">
         <div className="relative aspect-video overflow-hidden rounded-panel border border-hairline bg-black">
-          <video
-            ref={videoRef}
-            className="h-full w-full object-contain"
-            playsInline
-            muted={source !== "demo"}
-          />
+          <video ref={videoRef} className="h-full w-full object-contain" playsInline muted={source !== "demo"} />
           {finishing ? (
             <div className="studio-fade absolute inset-0 flex items-center justify-center bg-surface">
-              <p className="font-num text-sm text-muted" role="status">
+              <p className="font-num text-sm text-muted-foreground" role="status">
                 Finishing take…
               </p>
             </div>
@@ -69,42 +64,38 @@ export function VideoStage({
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-5 bg-surface p-6 text-center sm:p-8">
               <div className="flex flex-col gap-2">
                 <h2 className="text-xl font-semibold tracking-[-0.02em] sm:text-2xl">Start a take</h2>
-                <p className="max-w-md text-sm leading-6 text-muted">
+                <p className="max-w-md text-sm leading-6 text-muted-foreground">
                   Silence and frozen screens are cut while you record. Stop opens a timeline that&apos;s already
                   trimmed.
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-center gap-2.5">
-                <button type="button" className="studio-button studio-button-primary h-11 px-5" onClick={onRecord} disabled={busy}>
+                <Button size="lg" variant="default" className="h-11 px-5" onClick={onRecord} disabled={busy}>
                   {busy ? "Waiting for screen" : "Record your screen"}
-                </button>
-                <button type="button" className="studio-button studio-button-secondary h-11 px-5" onClick={onDemo} disabled={busy}>
+                </Button>
+                <Button size="lg" variant="outline" className="h-11 px-5" onClick={onDemo} disabled={busy}>
                   Try the live demo
-                </button>
+                </Button>
               </div>
-              <p className="text-xs text-muted">The demo plays a scripted take, no screen share needed.</p>
+              <p className="text-xs text-muted-foreground">The demo plays a scripted take, no screen share needed.</p>
             </div>
           )}
           {playbackBlocked ? (
-            <button
-              type="button"
-              className="studio-button studio-button-primary absolute bottom-4 left-4"
-              onClick={onResume}
-            >
+            <Button size="lg" variant="default" className="absolute bottom-4 left-4" onClick={onResume}>
               Play preview
-            </button>
+            </Button>
           ) : null}
         </div>
         {stream ? (
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 font-num text-xs tabular-nums text-muted">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 font-num text-xs tabular-nums text-muted-foreground">
             <p className="text-sm text-ink">{elapsed}</p>
             <div className="h-1 w-24 overflow-hidden rounded-full bg-white/10" aria-hidden>
-              <div className="h-full rounded-full bg-accent" style={{ width: `${Math.round(level * 100)}%` }} />
+              <div className="h-full rounded-full bg-primary" style={{ width: `${Math.round(level * 100)}%` }} />
             </div>
             <p>{detail}</p>
           </div>
         ) : null}
-        {warning ? <p className="max-w-md font-num text-xs text-muted">{warning}</p> : null}
+        {warning ? <p className="max-w-md font-num text-xs text-muted-foreground">{warning}</p> : null}
       </div>
     </div>
   );

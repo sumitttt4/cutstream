@@ -21,16 +21,12 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "CutStream",
-  description:
-    "Browser-native screen recorder that opens a pre-trimmed timeline when you stop.",
+  description: "Browser-native screen recorder that opens a pre-trimmed timeline when you stop.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="en"
-      className={`${manrope.variable} ${inter.variable} ${geistMono.variable} h-full antialiased`}
-    >
+    <html lang="en" className={`dark ${manrope.variable} ${inter.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="min-h-full bg-canvas font-sans text-ink">{children}</body>
     </html>
   );
