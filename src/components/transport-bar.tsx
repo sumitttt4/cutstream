@@ -14,7 +14,8 @@ export function TransportBar({
   onCutHere: () => void;
 }) {
   const playing = useStudioStore((state) => state.playing);
-  const currentTime = useStudioStore((state) => state.currentTime);
+  // Readouts show tenths, so re-render at most 10×/s instead of every frame.
+  const currentTime = useStudioStore((state) => Math.floor(state.currentTime * 10) / 10);
   const mode = useStudioStore((state) => state.mode);
   const setMode = useStudioStore((state) => state.setMode);
   const markIn = useStudioStore((state) => state.markIn);

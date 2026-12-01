@@ -143,10 +143,14 @@ export function ReviewWorkspace() {
     <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_352px] lg:overflow-hidden">
       <div className="min-w-0 px-4 py-5 sm:px-6 lg:overflow-y-auto lg:py-6">
         {/* One column so the stage, transport and timeline share both edges. */}
-        <div className="mx-auto flex w-full max-w-[min(100%,calc((100dvh-24rem)*16/9))] min-w-[min(100%,40rem)] flex-col gap-5">
+        <div className="mx-auto flex w-full max-w-[min(100%,calc((100dvh-28rem)*16/9))] min-w-[min(100%,40rem)] flex-col gap-5">
           <ReviewStage videoRef={videoRef} mediaUrl={review.mediaUrl} />
           <TransportBar onToggle={toggle} onCutHere={cutHere} />
-          <TimelinePanel onSeek={seek} onScrubStart={() => engineRef.current?.pause()} />
+          <TimelinePanel
+            onSeek={seek}
+            onScrub={(time) => engineRef.current?.scrub(time)}
+            onScrubStart={() => engineRef.current?.pause()}
+          />
           <p className="hidden font-mono text-[11px] leading-5 text-muted/70 sm:block">
             Space play · S cut here · ←/→ seek · Ctrl/⌘ Z undo · Shift Ctrl/⌘ Z redo · Top band toggles a cut
           </p>
