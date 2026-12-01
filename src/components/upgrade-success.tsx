@@ -42,7 +42,7 @@ export function UpgradeSuccess() {
             ? "This is taking longer than usual. Your payment is safe; refresh in a minute, or open the studio and it will catch up."
             : "Thanks! This usually takes a few seconds."}
       </p>
-      <Link href="/" className="studio-button studio-button-primary">
+      <Link href="/studio" className="studio-button studio-button-primary">
         Back to the studio
       </Link>
     </div>
