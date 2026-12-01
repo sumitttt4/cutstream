@@ -72,7 +72,7 @@ export interface TimelineScene {
   kept: readonly KeptSpan[];
   hoverCutId: string | null;
   sansFont: string;
-  monoFont: string;
+  numFont: string;
 }
 
 /** The per-frame overlay: only the playhead and the pending mark range. */
@@ -207,7 +207,7 @@ function drawRuler(ctx: CanvasRenderingContext2D, scene: TimelineScene, toX: (t:
     ctx.fillRect(Math.round(toX(t)), RULER_HEIGHT - 5, 1, 5);
   }
 
-  ctx.font = `500 10px ${scene.monoFont}`;
+  ctx.font = `500 10px ${scene.numFont}`;
   ctx.textBaseline = "middle";
   for (let t = 0; t <= rawSec + 1e-6; t += major) {
     const x = Math.round(toX(t));

@@ -151,7 +151,7 @@ export function ReviewWorkspace() {
             onScrub={(time) => engineRef.current?.scrub(time)}
             onScrubStart={() => engineRef.current?.pause()}
           />
-          <p className="hidden font-mono text-[11px] leading-5 text-muted/70 sm:block">
+          <p className="hidden font-num text-[11px] leading-5 text-muted/70 sm:block">
             Space play · S cut here · ←/→ seek · Ctrl/⌘ Z undo · Shift Ctrl/⌘ Z redo · Top band toggles a cut
           </p>
         </div>

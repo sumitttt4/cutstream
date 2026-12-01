@@ -15,9 +15,9 @@ const REASON_LABEL: Record<CutReason, string> = {
 
 /** Single-accent palette: reasons differ by opacity, not hue. */
 const REASON_FILL: Record<CutReason, string> = {
-  silence: "bg-accent/35",
-  idle: "bg-accent/60",
-  retake: "bg-accent/85",
+  silence: "bg-white/25",
+  idle: "bg-white/45",
+  retake: "bg-accent/70",
   manual: "bg-accent",
 };
 
@@ -65,7 +65,7 @@ export function LiveControlBar({
             </button>
           </div>
 
-          <dl className="flex flex-wrap items-center gap-x-5 gap-y-1 font-mono text-xs tabular-nums">
+          <dl className="flex flex-wrap items-center gap-x-5 gap-y-1 font-num text-xs tabular-nums">
             <Stat label="Raw" value={formatElapsed(raw * 1000)} />
             <Stat label="Final" value={formatElapsed((cutList?.finalSec ?? 0) * 1000)} />
             <Stat
@@ -77,7 +77,7 @@ export function LiveControlBar({
             />
           </dl>
 
-          <dl className="flex flex-wrap items-center gap-x-5 gap-y-1 font-mono text-xs tabular-nums sm:ml-auto">
+          <dl className="flex flex-wrap items-center gap-x-5 gap-y-1 font-num text-xs tabular-nums sm:ml-auto">
             <Meter
               label="dBFS"
               value={live?.hasAudio === false ? "no audio" : formatDb(live?.levelDb ?? null)}
@@ -112,7 +112,7 @@ export function LiveControlBar({
             : null}
         </div>
 
-        <ul className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs tabular-nums text-muted">
+        <ul className="flex flex-wrap gap-x-4 gap-y-1 font-num text-xs tabular-nums text-muted">
           {REASONS.map((reason) => (
             <li key={reason} className="inline-flex items-center gap-1.5">
               <span className={`h-2 w-2 rounded-full ${REASON_FILL[reason]}`} aria-hidden />

@@ -58,7 +58,7 @@ export function RangeSlider({
           {action}
           <output
             htmlFor={id}
-            className={`font-mono text-xs tabular-nums transition-colors duration-150 ${
+            className={`font-num text-xs tabular-nums transition-colors duration-150 ${
               modified ? "text-accent" : "text-ink"
             }`}
           >

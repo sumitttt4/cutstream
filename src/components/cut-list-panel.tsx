@@ -12,9 +12,9 @@ const REASON: Record<CutReason, string> = {
 };
 
 const DOT: Record<CutReason, string> = {
-  silence: "bg-accent/35",
-  idle: "bg-accent/60",
-  retake: "bg-accent/85",
+  silence: "bg-white/25",
+  idle: "bg-white/45",
+  retake: "bg-accent/70",
   manual: "bg-accent",
 };
 
@@ -31,7 +31,7 @@ export function CutListPanel({ onJump }: { onJump: (time: number) => void }) {
     <section className="flex min-h-0 flex-col gap-3" aria-label="Cut list">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold tracking-[-0.01em]">
-          Cuts <span className="font-mono text-xs tabular-nums text-muted">{active}/{cutList.cuts.length}</span>
+          Cuts <span className="font-num text-xs tabular-nums text-muted">{active}/{cutList.cuts.length}</span>
         </h2>
         <div className="flex gap-4 text-xs font-semibold">
           <button
@@ -60,7 +60,7 @@ export function CutListPanel({ onJump }: { onJump: (time: number) => void }) {
             <li key={cut.id} className="flex items-center gap-2 border-b border-hairline pl-3 last:border-b-0">
               <button
                 type="button"
-                className="flex min-w-0 flex-1 items-center gap-2 py-2.5 text-left font-mono text-xs tabular-nums"
+                className="flex min-w-0 flex-1 items-center gap-2 py-2.5 text-left font-num text-xs tabular-nums"
                 onClick={() => onJump(cut.start)}
                 title="Jump to this cut"
               >

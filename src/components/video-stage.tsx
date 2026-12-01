@@ -54,7 +54,7 @@ export function VideoStage({
           />
           {finishing ? (
             <div className="studio-fade absolute inset-0 flex items-center justify-center bg-surface">
-              <p className="font-mono text-sm text-muted" role="status">
+              <p className="font-num text-sm text-muted" role="status">
                 Finishing take…
               </p>
             </div>
@@ -78,7 +78,7 @@ export function VideoStage({
           ) : null}
         </div>
         {stream ? (
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 font-mono text-xs tabular-nums text-muted">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 font-num text-xs tabular-nums text-muted">
             <p className="text-sm text-ink">{elapsed}</p>
             <div className="h-1 w-24 overflow-hidden rounded-full bg-white/10" aria-hidden>
               <div className="h-full rounded-full bg-accent" style={{ width: `${Math.round(level * 100)}%` }} />
@@ -86,7 +86,7 @@ export function VideoStage({
             <p>{detail}</p>
           </div>
         ) : null}
-        {warning ? <p className="max-w-md font-mono text-xs text-muted">{warning}</p> : null}
+        {warning ? <p className="max-w-md font-num text-xs text-muted">{warning}</p> : null}
       </div>
     </div>
   );
