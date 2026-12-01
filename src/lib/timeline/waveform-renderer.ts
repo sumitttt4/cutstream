@@ -1,3 +1,4 @@
+import type { EdgeSide } from "@/lib/timeline/edges";
 import { nearestFrameIndex, type Filmstrip } from "@/lib/timeline/filmstrip";
 import { peakRange, type PeakPyramid } from "@/lib/timeline/peaks";
 import { formatRulerTime, pxPerSec, rulerStep, type View } from "@/lib/timeline/viewport";
@@ -124,12 +125,14 @@ export interface TimelineScene {
   activeEdge: EdgeTarget | null;
 }
 
-export type EdgeSide = "start" | "end";
+export type { EdgeSide };
 
 export interface EdgeTarget {
   id: string;
   side: EdgeSide;
   dragging: boolean;
+  /** Selected for keyboard nudging (shown even when the pointer is elsewhere). */
+  selected?: boolean;
 }
 
 /** Pointer distance (px) at which a cut edge becomes grabbable. */
@@ -264,11 +267,11 @@ function drawEdgeAffordance(
   if (!cut) return;
   const x = Math.round(toX(edge.side === "start" ? cut.start : cut.end));
   if (x < -4 || x > scene.width + 4) return;
-  if (edge.dragging) {
-    ctx.fillStyle = `rgba(${AMBER}, 0.85)`;
+  if (edge.dragging || edge.selected) {
+    ctx.fillStyle = `rgba(${AMBER}, ${edge.dragging ? 0.85 : 0.45})`;
     ctx.fillRect(x - 0.5, RULER_HEIGHT, 1, height - RULER_HEIGHT);
   }
-  ctx.fillStyle = edge.dragging ? `rgb(${AMBER})` : "rgba(255, 255, 255, 0.95)";
+  ctx.fillStyle = edge.dragging || edge.selected ? `rgb(${AMBER})` : "rgba(255, 255, 255, 0.95)";
   roundRect(ctx, x - 2, cutsLane.top + 3, 4, cutsLane.height - 6, 2);
   ctx.fill();
 }

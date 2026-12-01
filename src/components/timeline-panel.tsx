@@ -16,11 +16,13 @@ import type { ComponentType, CSSProperties } from "react";
 import { MIN_CUT_SEC } from "@/lib/detectors/cut-merger";
 import { formatElapsed } from "@/lib/format-elapsed";
 import { loadFilmstrip, releaseFilmstrip, type Filmstrip } from "@/lib/timeline/filmstrip";
+import { NUDGE_COARSE_SEC, NUDGE_FRAME_SEC, edgeTime, nearestEdge, nudgeTrim } from "@/lib/timeline/edges";
 import { buildPeakPyramid } from "@/lib/timeline/peaks";
 import {
   centerOn,
   clampView,
   fitView,
+  formatRulerTime,
   followTarget,
   frameRange,
   panBy,
@@ -72,6 +74,8 @@ const EDGE_HANDLE_PX = 7;
 const SNAP_PX = 6;
 const AUTO_PAN_PX = 16;
 const AUTO_PAN_STEP = 8;
+/** Keyboard nudges closer together than this share one undo step. */
+const KEY_BURST_MS = 800;
 
 type MinimapDrag = { mode: "pan" | "left" | "right"; offset: number } | null;
 
@@ -102,6 +106,8 @@ export function TimelinePanel({
   const toggleCut = useStudioStore((state) => state.toggleCut);
   const setTrim = useStudioStore((state) => state.setTrim);
   const checkpoint = useStudioStore((state) => state.checkpoint);
+  const selectedEdge = useStudioStore((state) => state.selectedEdge);
+  const setSelectedEdge = useStudioStore((state) => state.setSelectedEdge);
   const busy = useStudioStore((state) => state.exportState.status === "running");
 
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -118,10 +124,16 @@ export function TimelinePanel({
   const [fonts, setFonts] = useState({ sans: "sans-serif", num: "sans-serif" });
   const [hoverCut, setHoverCut] = useState<{ id: string; x: number; label: string } | null>(null);
   const [edge, setEdge] = useState<EdgeTarget | null>(null);
+  const [announcement, setAnnouncement] = useState("");
+  const lastNudgeAt = useRef(0);
   const trimRef = useRef<{ id: string; side: "start" | "end" } | null>(null);
   const [follow, setFollow] = useState(true);
 
   const rawSec = cutList?.rawSec ?? 0;
+  const selectedCut = selectedEdge ? (cutList?.cuts.find((cut) => cut.id === selectedEdge.id) ?? null) : null;
+  // Pointer hover/drag wins; otherwise show the keyboard-selected edge.
+  const activeEdge: EdgeTarget | null =
+    edge ?? (selectedEdge && selectedCut ? { ...selectedEdge, dragging: false, selected: true } : null);
   const pyramid = useMemo(() => buildPeakPyramid(review?.audioEnvelope ?? []), [review?.audioEnvelope]);
 
   // Mutable render state lives in refs so per-frame work never re-renders React.
@@ -155,7 +167,7 @@ export function TimelinePanel({
       cutList,
       review,
       hoverCutId: hoverCut?.id ?? null,
-      activeEdge: edge,
+      activeEdge,
     };
   });
 
@@ -365,7 +377,7 @@ export function TimelinePanel({
   useEffect(() => {
     staticDirtyRef.current = true;
     schedule();
-  }, [hoverCut?.id, edge, schedule]);
+  }, [hoverCut?.id, edge, selectedEdge, cutList, schedule]);
 
   // Playhead + mark from the store, outside React; follow pages the view.
   useEffect(() => {
@@ -446,11 +458,91 @@ export function TimelinePanel({
     return () => canvas.removeEventListener("wheel", onWheel);
   }, [baseView, setView, review]);
 
+  /** Selects the edge nearest the playhead (or the other side of the selected cut) and shows it. */
+  const selectEdge = useCallback(
+    (otherSide: boolean) => {
+      const state = useStudioStore.getState();
+      const cuts = state.cutList?.cuts ?? [];
+      const current = state.selectedEdge;
+      const next =
+        otherSide && current && cuts.some((cut) => cut.id === current.id)
+          ? { id: current.id, side: current.side === "start" ? ("end" as const) : ("start" as const) }
+          : nearestEdge(cuts, state.currentTime);
+      if (!next) return;
+      const cut = cuts.find((c) => c.id === next.id);
+      if (!cut) return;
+      state.setSelectedEdge(next);
+      const t = edgeTime(cut, next.side);
+      onSeek(t);
+      const { rawSec: raw, width: w } = sceneRef.current;
+      const view = baseView();
+      if (t < view.start || t > view.end) setView(centerOn(view, t, raw, w), false);
+      setAnnouncement(`${REASON[cut.reason]} ${next.side} selected at ${formatRulerTime(t, 0.05)}`);
+    },
+    [baseView, onSeek, setView],
+  );
+
+  /** Moves the selected edge; a burst of nudges is one undo step. */
+  const nudge = useCallback(
+    (direction: -1 | 1, coarse: boolean) => {
+      const state = useStudioStore.getState();
+      const selected = state.selectedEdge;
+      const cut = state.cutList?.cuts.find((c) => c.id === selected?.id);
+      if (!selected || !cut) return;
+      const now = performance.now();
+      if (now - lastNudgeAt.current > KEY_BURST_MS) state.checkpoint();
+      lastNudgeAt.current = now;
+      state.setTrim(
+        selected.id,
+        nudgeTrim(cut, selected.side, direction * (coarse ? NUDGE_COARSE_SEC : NUDGE_FRAME_SEC)),
+      );
+      // Report and seek to what was applied (neighbours and length may clamp it).
+      const applied = useStudioStore.getState().cutList?.cuts.find((c) => c.id === selected.id) ?? cut;
+      const t = edgeTime(applied, selected.side);
+      onSeek(t);
+      const { rawSec: raw, width: w } = sceneRef.current;
+      const view = baseView();
+      if (t < view.start || t > view.end) setView(centerOn(view, t, raw, w), false);
+      setAnnouncement(
+        `${REASON[applied.reason]} ${selected.side} at ${formatRulerTime(t, 0.05)}, ${(applied.end - applied.start).toFixed(2)} seconds`,
+      );
+    },
+    [baseView, onSeek, setView],
+  );
+
   // Keyboard: instant (no animation for keyboard-initiated actions).
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (useStudioStore.getState().exportState.status === "running") return;
-      if (event.metaKey || event.ctrlKey || event.altKey || isTypingTarget(event.target)) return;
+      const state = useStudioStore.getState();
+      if (state.exportState.status === "running" || isTypingTarget(event.target)) return;
+
+      // Alt/⌥ + ←/→ nudges the selected edge (Shift = coarse). Repeat is allowed.
+      if (
+        event.altKey &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        (event.key === "ArrowLeft" || event.key === "ArrowRight")
+      ) {
+        if (!state.selectedEdge) return;
+        event.preventDefault();
+        nudge(event.key === "ArrowLeft" ? -1 : 1, event.shiftKey);
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+
+      if (event.key === "e" || event.key === "E") {
+        if (event.repeat) return;
+        event.preventDefault();
+        selectEdge(event.shiftKey);
+        return;
+      }
+      // Esc cancels a pending mark-in first (handled by the workspace); then deselects.
+      if (event.key === "Escape" && state.markIn === null && state.selectedEdge) {
+        event.preventDefault();
+        state.setSelectedEdge(null);
+        setAnnouncement("Edge deselected");
+        return;
+      }
       if (event.key === "=" || event.key === "+") {
         event.preventDefault();
         zoomBy(BUTTON_ZOOM, false);
@@ -470,7 +562,7 @@ export function TimelinePanel({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [fit, jumpCut, zoomBy]);
+  }, [fit, jumpCut, nudge, selectEdge, zoomBy]);
 
   // Pointer state for scrub + two-finger pinch on the overlay.
   const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -577,6 +669,26 @@ export function TimelinePanel({
             <LocateFixed size={12} aria-hidden />
             Follow
           </button>
+          {selectedEdge && selectedCut ? (
+            <span className="studio-enter flex h-7 items-center gap-2 rounded-[6px] border border-amber/40 bg-amber/10 pl-2 pr-1 text-[11px] font-semibold text-amber">
+              <span className="font-num tabular-nums">
+                {REASON[selectedCut.reason]} · {selectedEdge.side}{" "}
+                {formatRulerTime(edgeTime(selectedCut, selectedEdge.side), 0.05)}
+              </span>
+              <span className="hidden font-medium text-amber/70 lg:inline">⌥←→ nudge · ⇧ 0.5 s · Esc</span>
+              <button
+                type="button"
+                className="grid h-5 w-5 place-items-center rounded-[4px] text-amber/80 hover:text-amber"
+                onClick={() => setSelectedEdge(null)}
+                aria-label="Deselect edge"
+              >
+                ×
+              </button>
+            </span>
+          ) : null}
+          <span className="sr-only" aria-live="polite">
+            {announcement}
+          </span>
         </div>
         <div className="flex items-center gap-1.5">
           <button
@@ -695,6 +807,7 @@ export function TimelinePanel({
                   return;
                 }
                 const hit = hitTest(x, y, w, viewRef.current, cutList.cuts);
+                setSelectedEdge(null);
                 if (hit.kind === "cut") {
                   toggleCut(hit.cut.id);
                   return;
@@ -784,6 +897,8 @@ export function TimelinePanel({
                 pointers.current.delete(event.pointerId);
                 if (pointers.current.size < 2) pinch.current = null;
                 if (trimRef.current) {
+                  // The edge you just dragged stays selected for keyboard nudging.
+                  setSelectedEdge({ id: trimRef.current.id, side: trimRef.current.side });
                   trimRef.current = null;
                   setEdge(null);
                   setHoverCut(null);
@@ -904,7 +1019,8 @@ export function TimelinePanel({
           />
         </dl>
         <p className="hidden text-[11px] text-muted/70 md:block">
-          Ctrl/⌘ scroll zoom · Shift scroll pan · + − zoom · \ fit · [ ] cuts · double-click to frame · drag cut edges to trim
+          Ctrl/⌘ scroll zoom · Shift scroll pan · + − zoom · \ fit · [ ] cuts · double-click to frame · drag
+          cut edges to trim · E select edge · ⌥←→ nudge
         </p>
       </div>
     </div>

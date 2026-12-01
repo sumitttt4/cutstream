@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { analyzeSession, type EditState } from "@/lib/detectors/analyze";
 import type { CutList } from "@/lib/detectors/cut-merger";
 import type { LiveSnapshot } from "@/lib/detectors/live-detector";
+import type { EdgeRef } from "@/lib/timeline/edges";
 import {
   DEFAULT_RULES,
   type CaptureSource,
@@ -76,6 +77,8 @@ interface StudioState {
   currentTime: number;
   playing: boolean;
   markIn: number | null;
+  /** The cut edge keyboard nudges act on. UI state, not part of undo history. */
+  selectedEdge: EdgeRef | null;
   skipFlash: SkipFlash | null;
   exportState: ExportState;
 
@@ -105,6 +108,7 @@ interface StudioState {
   setCurrentTime: (time: number) => void;
   setPlaying: (playing: boolean) => void;
   setMarkIn: (time: number | null) => void;
+  setSelectedEdge: (edge: EdgeRef | null) => void;
   flashSkip: (reason: CutReason, seconds: number) => void;
   setExportState: (patch: Partial<ExportState>) => void;
 }
@@ -169,6 +173,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
     currentTime: 0,
     playing: false,
     markIn: null,
+    selectedEdge: null,
     skipFlash: null,
     exportState: IDLE_EXPORT,
 
@@ -190,6 +195,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
         past: [],
         future: [],
         exportState: IDLE_EXPORT,
+        selectedEdge: null,
       });
     },
     end: () =>
@@ -232,6 +238,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
         currentTime: 0,
         playing: false,
         markIn: null,
+        selectedEdge: null,
         skipFlash: null,
         exportState: IDLE_EXPORT,
       });
@@ -251,6 +258,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
         playing: false,
         currentTime: 0,
         markIn: null,
+        selectedEdge: null,
         exportState: IDLE_EXPORT,
       });
     },
@@ -313,6 +321,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
     setCurrentTime: (currentTime) => set({ currentTime }),
     setPlaying: (playing) => set({ playing }),
     setMarkIn: (markIn) => set({ markIn }),
+    setSelectedEdge: (selectedEdge) => set({ selectedEdge }),
     flashSkip: (reason, seconds) =>
       set((state) => ({ skipFlash: { reason, seconds, key: (state.skipFlash?.key ?? 0) + 1 } })),
     setExportState: (patch) =>
