@@ -12,10 +12,10 @@ const REASON: Record<CutReason, string> = {
 };
 
 const DOT: Record<CutReason, string> = {
-  silence: "bg-white/25",
-  idle: "bg-white/45",
+  silence: "bg-amber/50",
+  idle: "bg-lavender/70",
   retake: "bg-accent/70",
-  manual: "bg-accent",
+  manual: "bg-amber",
 };
 
 export function CutListPanel({ onJump }: { onJump: (time: number) => void }) {

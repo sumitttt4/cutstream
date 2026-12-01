@@ -1,15 +1,18 @@
-import { computePeaks } from "@/lib/timeline/peaks";
+import { peakRange, type PeakPyramid } from "@/lib/timeline/peaks";
+import { formatRulerTime, pxPerSec, rulerStep, type View } from "@/lib/timeline/viewport";
 import type { CutReason, CutSpan, KeptSpan } from "@/lib/types";
 
 /**
- * Multitrack timeline in the style of a desktop NLE: a time ruler, then three
- * lanes — Cuts (one clip per cut), Take (kept segments as clips, removed media
- * as hatched ghosts) and Audio (the waveform inside matching clips).
+ * Multitrack timeline: a time ruler, then three lanes — Cuts (one clip per
+ * cut), Take (kept segments as clips, removed media as hatched ghosts) and
+ * Audio (the waveform inside matching clips). Draws only the visible `view`.
  * All sizes are CSS pixels; the renderer scales by devicePixelRatio.
  */
 export const RULER_HEIGHT = 24;
 const LANE_GAP = 6;
 const PAD_Y = 6;
+
+export type TimelineLane = "cuts" | "take" | "audio";
 
 export interface LaneBox {
   id: TimelineLane;
@@ -17,13 +20,11 @@ export interface LaneBox {
   height: number;
 }
 
-export type TimelineLane = "cuts" | "take" | "audio";
-
 export const LANES: readonly LaneBox[] = (() => {
   const heights: Array<[TimelineLane, number]> = [
     ["cuts", 26],
     ["take", 34],
-    ["audio", 44],
+    ["audio", 46],
   ];
   let top = RULER_HEIGHT + PAD_Y;
   return heights.map(([id, height]) => {
@@ -38,20 +39,62 @@ export const TIMELINE_HEIGHT = (() => {
   return last.top + last.height + PAD_Y + 2;
 })();
 
-const FLOOR_DB = -60;
+export const MINIMAP_HEIGHT = 28;
+
 const CLIP_RADIUS = 4;
 const CLIP_GAP = 1;
+const BAR_STEP = 2; // one 1px bar per 2px: an NLE-style comb
 
-const ACCENT = "79, 107, 255";
-const INK = "237, 237, 237";
+/**
+ * Two-tone palette: kept media in a deep calm blue, warm amber for time and
+ * loudness peaks; cuts tinted by reason (silence amber, idle lavender, retake
+ * blue, manual solid amber).
+ */
+export const TIMELINE_COLORS = {
+  amber: "255, 196, 61",
+  blue: "79, 107, 255",
+  lavender: "167, 139, 250",
+  ink: "237, 237, 237",
+  takeFill: "rgb(33, 45, 104)",
+  takeStroke: "rgba(79, 107, 255, 0.6)",
+  audioFill: "rgba(79, 107, 255, 0.1)",
+  audioStroke: "rgba(79, 107, 255, 0.28)",
+  waveCut: "rgba(255, 255, 255, 0.12)",
+} as const;
 
-/** Detector cuts are neutral; your own cuts (retake/manual) carry the accent. */
+const { amber: AMBER, blue: BLUE, lavender: LAVENDER, ink: INK } = TIMELINE_COLORS;
+
 const CUT_FILL: Record<CutReason, string> = {
-  silence: "rgba(255, 255, 255, 0.13)",
-  idle: "rgba(255, 255, 255, 0.22)",
-  retake: `rgba(${ACCENT}, 0.55)`,
-  manual: `rgba(${ACCENT}, 0.85)`,
+  silence: `rgba(${AMBER}, 0.17)`,
+  idle: `rgba(${LAVENDER}, 0.22)`,
+  retake: `rgba(${BLUE}, 0.6)`,
+  manual: `rgba(${AMBER}, 0.88)`,
 };
+
+const CUT_STROKE: Record<CutReason, string | null> = {
+  silence: `rgba(${AMBER}, 0.38)`,
+  idle: `rgba(${LAVENDER}, 0.45)`,
+  retake: null,
+  manual: null,
+};
+
+const CUT_TEXT: Record<CutReason, string> = {
+  silence: "rgba(255, 226, 160, 0.95)",
+  idle: "rgba(221, 210, 255, 0.95)",
+  retake: "rgba(255, 255, 255, 0.95)",
+  manual: "rgba(30, 22, 0, 0.92)",
+};
+
+/** Kept waveform: blue body warming to amber at loud peaks, like a level meter. */
+function waveGradient(ctx: CanvasRenderingContext2D, top: number, height: number): CanvasGradient {
+  const gradient = ctx.createLinearGradient(0, top, 0, top + height);
+  gradient.addColorStop(0, `rgba(${AMBER}, 0.95)`);
+  gradient.addColorStop(0.2, "rgba(150, 170, 255, 0.95)");
+  gradient.addColorStop(0.5, "rgba(176, 192, 255, 1)");
+  gradient.addColorStop(0.8, "rgba(150, 170, 255, 0.95)");
+  gradient.addColorStop(1, `rgba(${AMBER}, 0.95)`);
+  return gradient;
+}
 
 const CUT_LABEL: Record<CutReason, string> = {
   silence: "Silence",
@@ -60,12 +103,13 @@ const CUT_LABEL: Record<CutReason, string> = {
   manual: "Cut",
 };
 
-/** Everything the static layer needs. It never changes during playback. */
+/** Everything the static layer needs. It changes on edits, zoom/pan and hover. */
 export interface TimelineScene {
   width: number;
   height: number;
   dpr: number;
-  audioEnvelope: ArrayLike<number>;
+  view: View;
+  peaks: PeakPyramid;
   hopSec: number;
   rawSec: number;
   cuts: readonly CutSpan[];
@@ -75,35 +119,32 @@ export interface TimelineScene {
   numFont: string;
 }
 
-/** The per-frame overlay: only the playhead and the pending mark range. */
+/** The per-frame overlay: playhead, pending mark range and the hover line. */
 export interface TimelineOverlay {
   width: number;
   height: number;
   dpr: number;
-  rawSec: number;
+  view: View;
   playhead: number;
   markIn: number | null;
+  hoverX: number | null;
+  numFont: string;
 }
-
-export type TimelineHit = { kind: "cut"; cut: CutSpan } | { kind: "scrub"; time: number };
 
 let hatch: CanvasPattern | null = null;
 
-/**
- * Static layer: ruler, lanes, clips and waveform. Redrawn only when the cut list,
- * size or hover changes, never per playback frame.
- */
+/** Static layer: ruler, lanes, clips and waveform for the visible range. */
 export function drawTimelineStatic(ctx: CanvasRenderingContext2D, scene: TimelineScene): void {
-  const { width, height, dpr, rawSec } = scene;
+  const { width, height, dpr, view } = scene;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
-  if (width <= 0 || height <= 0 || rawSec <= 0) return;
+  const scale = pxPerSec(view, width);
+  if (width <= 0 || height <= 0 || scale <= 0) return;
+  const toX = (t: number) => (t - view.start) * scale;
+  const visible = (a: number, b: number) => b >= view.start && a <= view.end;
 
-  const toX = (t: number) => (t / rawSec) * width;
+  drawRuler(ctx, scene, scale, toX);
 
-  drawRuler(ctx, scene, toX);
-
-  // Lane bands.
   for (const lane of LANES) {
     ctx.fillStyle = "rgba(255, 255, 255, 0.022)";
     roundRect(ctx, 0, lane.top, width, lane.height, CLIP_RADIUS);
@@ -113,109 +154,190 @@ export function drawTimelineStatic(ctx: CanvasRenderingContext2D, scene: Timelin
   const [cutsLane, takeLane, audioLane] = LANES as [LaneBox, LaneBox, LaneBox];
   const removed = scene.cuts.filter((cut) => cut.active);
 
-  // Take lane: removed media as hatched ghosts, kept segments as clips.
-  for (const cut of removed) ghost(ctx, toX(cut.start), toX(cut.end), takeLane);
+  // Take lane.
+  for (const cut of removed) {
+    if (visible(cut.start, cut.end)) ghost(ctx, toX(cut.start), toX(cut.end), takeLane, width);
+  }
   scene.kept.forEach((span, index) => {
-    const x = toX(span.start) + CLIP_GAP;
-    const w = toX(span.end) - toX(span.start) - CLIP_GAP * 2;
-    if (w <= 0.5) return;
-    clip(ctx, x, takeLane.top, w, takeLane.height, `rgb(44, 60, 150)`, `rgba(${ACCENT}, 0.9)`);
+    if (!visible(span.start, span.end)) return;
+    const box = clipBox(toX(span.start), toX(span.end), width);
+    if (!box) return;
+    clip(ctx, box.x, takeLane.top, box.w, takeLane.height, TIMELINE_COLORS.takeFill, TIMELINE_COLORS.takeStroke);
     label(
       ctx,
-      x,
+      box,
       takeLane,
-      w,
       [`Clip ${index + 1} · ${(span.end - span.start).toFixed(1)}s`, `${index + 1}`],
-      "rgba(255, 255, 255, 0.92)",
+      `rgba(${INK}, 0.9)`,
       scene.sansFont,
     );
   });
 
-  // Audio lane: the same segmentation, with the waveform drawn inside.
-  for (const cut of removed) ghost(ctx, toX(cut.start), toX(cut.end), audioLane);
-  for (const span of scene.kept) {
-    const x = toX(span.start) + CLIP_GAP;
-    const w = toX(span.end) - toX(span.start) - CLIP_GAP * 2;
-    if (w <= 0.5) continue;
-    clip(ctx, x, audioLane.top, w, audioLane.height, `rgba(${ACCENT}, 0.16)`, `rgba(${ACCENT}, 0.35)`);
+  // Audio lane.
+  for (const cut of removed) {
+    if (visible(cut.start, cut.end)) ghost(ctx, toX(cut.start), toX(cut.end), audioLane, width);
   }
-  drawWaveform(ctx, scene, audioLane, removed);
+  for (const span of scene.kept) {
+    if (!visible(span.start, span.end)) continue;
+    const box = clipBox(toX(span.start), toX(span.end), width);
+    if (box) clip(ctx, box.x, audioLane.top, box.w, audioLane.height, TIMELINE_COLORS.audioFill, TIMELINE_COLORS.audioStroke);
+  }
+  drawWaveform(ctx, scene, scale, audioLane, removed);
 
-  // Cuts lane: one clip per cut, labelled; restored cuts are dashed outlines.
+  // Cuts lane.
   for (const cut of scene.cuts) {
-    const x = toX(cut.start) + CLIP_GAP;
-    const w = Math.max(3, toX(cut.end) - toX(cut.start) - CLIP_GAP * 2);
+    if (!visible(cut.start, cut.end)) continue;
+    const box = clipBox(toX(cut.start), toX(cut.end), width, 3);
+    if (!box) continue;
     const hovered = cut.id === scene.hoverCutId;
     if (cut.active) {
-      clip(ctx, x, cutsLane.top, w, cutsLane.height, CUT_FILL[cut.reason], hovered ? "rgba(255, 255, 255, 0.7)" : null);
-      if (hovered) {
-        ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
-        roundRect(ctx, x, cutsLane.top, w, cutsLane.height, CLIP_RADIUS);
-        ctx.fill();
-      }
+      clip(
+        ctx,
+        box.x,
+        cutsLane.top,
+        box.w,
+        cutsLane.height,
+        CUT_FILL[cut.reason],
+        hovered ? "rgba(255, 255, 255, 0.8)" : CUT_STROKE[cut.reason],
+      );
     } else {
       ctx.save();
       ctx.setLineDash([3, 3]);
       ctx.strokeStyle = hovered ? "rgba(255, 255, 255, 0.75)" : "rgba(255, 255, 255, 0.3)";
       ctx.lineWidth = 1;
-      roundRect(ctx, x + 0.5, cutsLane.top + 0.5, w - 1, cutsLane.height - 1, CLIP_RADIUS);
+      roundRect(ctx, box.x + 0.5, cutsLane.top + 0.5, box.w - 1, cutsLane.height - 1, CLIP_RADIUS);
       ctx.stroke();
       ctx.restore();
     }
     label(
       ctx,
-      x,
+      box,
       cutsLane,
-      w,
       [`${CUT_LABEL[cut.reason]} ${(cut.end - cut.start).toFixed(1)}s`, CUT_LABEL[cut.reason]],
-      cut.active ? "rgba(255, 255, 255, 0.88)" : "rgba(255, 255, 255, 0.45)",
+      cut.active ? CUT_TEXT[cut.reason] : "rgba(255, 255, 255, 0.45)",
       scene.sansFont,
     );
   }
-
 }
 
-/** Overlay layer: a cheap per-frame clear + playhead (+ mark range). */
+/** Overlay layer: hover line, mark range and playhead — cheap enough for every frame. */
 export function drawTimelineOverlay(ctx: CanvasRenderingContext2D, overlay: TimelineOverlay): void {
-  const { width, height, dpr, rawSec } = overlay;
+  const { width, height, dpr, view } = overlay;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
-  if (width <= 0 || height <= 0 || rawSec <= 0) return;
-  const toX = (t: number) => (t / rawSec) * width;
+  const scale = pxPerSec(view, width);
+  if (width <= 0 || height <= 0 || scale <= 0) return;
+  const toX = (t: number) => (t - view.start) * scale;
+
+  if (overlay.hoverX !== null) {
+    const x = Math.round(overlay.hoverX) + 0.5;
+    ctx.fillStyle = "rgba(255, 255, 255, 0.28)";
+    ctx.fillRect(x - 0.5, RULER_HEIGHT, 1, height - RULER_HEIGHT);
+  }
 
   if (overlay.markIn !== null) {
     const a = toX(Math.min(overlay.markIn, overlay.playhead));
     const b = toX(Math.max(overlay.markIn, overlay.playhead));
-    ctx.fillStyle = `rgba(${ACCENT}, 0.16)`;
+    ctx.fillStyle = `rgba(${AMBER}, 0.14)`;
     ctx.fillRect(a, RULER_HEIGHT, Math.max(1, b - a), height - RULER_HEIGHT);
-    ctx.fillStyle = `rgba(${ACCENT}, 0.9)`;
+    ctx.fillStyle = `rgba(${AMBER}, 0.9)`;
     ctx.fillRect(Math.round(toX(overlay.markIn)), RULER_HEIGHT, 1, height - RULER_HEIGHT);
   }
 
-  drawPlayhead(ctx, toX(overlay.playhead), height);
+  const px = toX(overlay.playhead);
+  if (px >= -8 && px <= width + 8) drawPlayhead(ctx, px, height);
+
+  // Hover time chip on the ruler (drawn last so it sits above the playhead).
+  if (overlay.hoverX !== null) {
+    const t = view.start + overlay.hoverX / scale;
+    const text = formatRulerTime(t, rulerStep(scale) / 5);
+    ctx.font = `600 10px ${overlay.numFont}`;
+    const w = ctx.measureText(text).width + 10;
+    const x = Math.min(width - w, Math.max(0, overlay.hoverX - w / 2));
+    ctx.fillStyle = "rgb(36, 36, 38)";
+    roundRect(ctx, x, 3, w, 16, 4);
+    ctx.fill();
+    ctx.fillStyle = `rgba(${INK}, 0.95)`;
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, x + 5, 11.5);
+  }
 }
 
-function drawRuler(ctx: CanvasRenderingContext2D, scene: TimelineScene, toX: (t: number) => number) {
-  const { width, rawSec } = scene;
-  const pxPerSec = width / rawSec;
-  const steps = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800];
-  const major = steps.find((step) => step * pxPerSec >= 64) ?? 3600;
+/** Minimap: the whole take at fit scale (clips + cuts), for the overview strip. */
+export function drawMinimap(
+  ctx: CanvasRenderingContext2D,
+  options: {
+    width: number;
+    height: number;
+    dpr: number;
+    rawSec: number;
+    peaks: PeakPyramid;
+    hopSec: number;
+    cuts: readonly CutSpan[];
+    kept: readonly KeptSpan[];
+  },
+): void {
+  const { width, height, dpr, rawSec } = options;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  if (width <= 0 || rawSec <= 0) return;
+  const toX = (t: number) => (t / rawSec) * width;
+  const mid = height / 2;
+
+  ctx.fillStyle = "rgba(255, 255, 255, 0.03)";
+  roundRect(ctx, 0, 0, width, height, 6);
+  ctx.fill();
+
+  for (const span of options.kept) {
+    ctx.fillStyle = `rgba(${BLUE}, 0.16)`;
+    roundRect(ctx, toX(span.start), 3, Math.max(1, toX(span.end) - toX(span.start)), height - 6, 3);
+    ctx.fill();
+  }
+
+  const hopsPerPx = rawSec / options.hopSec / width;
+  ctx.fillStyle = "rgba(160, 178, 255, 0.6)";
+  ctx.beginPath();
+  for (let x = 0; x < width; x += BAR_STEP) {
+    const level = peakRange(options.peaks, x * hopsPerPx, (x + BAR_STEP) * hopsPerPx);
+    const half = Math.max(0.5, level * (height / 2 - 5));
+    ctx.rect(x, mid - half, 1, half * 2);
+  }
+  ctx.fill();
+
+  for (const cut of options.cuts) {
+    if (!cut.active) continue;
+    ctx.fillStyle =
+      cut.reason === "manual" || cut.reason === "silence"
+        ? `rgba(${AMBER}, ${cut.reason === "manual" ? 0.9 : 0.6})`
+        : cut.reason === "retake"
+          ? `rgba(${BLUE}, 0.75)`
+          : `rgba(${LAVENDER}, 0.7)`;
+    ctx.fillRect(toX(cut.start), height - 3, Math.max(1, toX(cut.end) - toX(cut.start)), 2);
+  }
+}
+
+function drawRuler(ctx: CanvasRenderingContext2D, scene: TimelineScene, scale: number, toX: (t: number) => number) {
+  const { width, view } = scene;
+  const major = rulerStep(scale);
   const minor = major / 5;
 
   ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
-  for (let t = 0; t <= rawSec + 1e-6; t += minor) {
+  for (let t = Math.ceil(view.start / minor) * minor; t <= view.end + 1e-6; t += minor) {
     ctx.fillRect(Math.round(toX(t)), RULER_HEIGHT - 5, 1, 5);
   }
 
   ctx.font = `500 10px ${scene.numFont}`;
   ctx.textBaseline = "middle";
-  for (let t = 0; t <= rawSec + 1e-6; t += major) {
+  // Start one step early so a label partly off the left edge still shows.
+  for (let t = Math.floor(view.start / major) * major; t <= view.end + 1e-6; t += major) {
     const x = Math.round(toX(t));
-    ctx.fillStyle = "rgba(255, 255, 255, 0.2)";
-    ctx.fillRect(x, RULER_HEIGHT - 9, 1, 9);
-    const text = rulerLabel(t, major);
+    if (x >= 0) {
+      ctx.fillStyle = "rgba(255, 255, 255, 0.2)";
+      ctx.fillRect(x, RULER_HEIGHT - 9, 1, 9);
+    }
+    const text = formatRulerTime(t, major);
     const textWidth = ctx.measureText(text).width;
-    if (x + 4 + textWidth > width) continue;
+    if (x + 4 + textWidth > width || x + 4 + textWidth < 0) continue;
     ctx.fillStyle = `rgba(${INK}, 0.42)`;
     ctx.fillText(text, x + 4, 9);
   }
@@ -224,42 +346,34 @@ function drawRuler(ctx: CanvasRenderingContext2D, scene: TimelineScene, toX: (t:
   ctx.fillRect(0, RULER_HEIGHT - 0.5, width, 1);
 }
 
-const BAR_STEP = 2; // one 1px bar per 2px: an NLE-style comb
-const peakCache = new WeakMap<object, { key: string; peaks: Float32Array }>();
-
-/** Peaks per bar, recomputed only when the envelope, duration or width changes. */
-function cachedPeaks(scene: TimelineScene, columns: number): Float32Array {
-  const envelope = scene.audioEnvelope as unknown as object;
-  const key = `${columns}:${scene.rawSec}:${scene.hopSec}:${scene.audioEnvelope.length}`;
-  const hit = peakCache.get(envelope);
-  if (hit && hit.key === key) return hit.peaks;
-  const peaks = computePeaks(scene.audioEnvelope, scene.hopSec, scene.rawSec, columns, FLOOR_DB);
-  peakCache.set(envelope, { key, peaks });
-  return peaks;
-}
-
-function drawWaveform(ctx: CanvasRenderingContext2D, scene: TimelineScene, lane: LaneBox, removed: readonly CutSpan[]) {
-  const { width, rawSec } = scene;
-  if (scene.audioEnvelope.length === 0) return;
+function drawWaveform(
+  ctx: CanvasRenderingContext2D,
+  scene: TimelineScene,
+  scale: number,
+  lane: LaneBox,
+  removed: readonly CutSpan[],
+) {
+  const { width, view, hopSec, peaks } = scene;
+  if ((peaks.levels[0]?.length ?? 0) === 0) return;
   const mid = lane.top + lane.height / 2;
   const maxHalf = lane.height / 2 - 5;
-  const columns = Math.max(1, Math.floor(width / BAR_STEP));
-  const peaks = cachedPeaks(scene, columns);
-  let cutIndex = 0;
+  const hopsPerPx = 1 / (scale * hopSec);
+  const startHop = view.start / hopSec;
 
   // Two passes (kept, then cut) so the fill style changes twice, not per bar.
   for (const pass of ["kept", "cut"] as const) {
-    ctx.fillStyle = pass === "cut" ? "rgba(255, 255, 255, 0.13)" : "rgba(150, 168, 255, 0.9)";
-    cutIndex = 0;
+    ctx.fillStyle = pass === "cut" ? TIMELINE_COLORS.waveCut : waveGradient(ctx, lane.top + 3, lane.height - 6);
+    let cutIndex = 0;
     ctx.beginPath();
-    for (let column = 0; column < columns; column += 1) {
-      const x = column * BAR_STEP;
-      const tMid = ((column + 0.5) / columns) * rawSec;
+    for (let x = 0; x < width; x += BAR_STEP) {
+      const tMid = view.start + (x + BAR_STEP / 2) / scale;
       while (cutIndex < removed.length && (removed[cutIndex]?.end ?? 0) <= tMid) cutIndex += 1;
       const cut = removed[cutIndex];
       const isCut = cut !== undefined && cut.start <= tMid;
       if ((pass === "cut") !== isCut) continue;
-      const half = Math.max(0.5, (peaks[column] ?? 0) * maxHalf);
+      const from = startHop + x * hopsPerPx;
+      const level = peakRange(peaks, from, from + BAR_STEP * hopsPerPx);
+      const half = Math.max(0.5, level * maxHalf);
       ctx.rect(x, mid - half, 1, half * 2);
     }
     ctx.fill();
@@ -268,9 +382,8 @@ function drawWaveform(ctx: CanvasRenderingContext2D, scene: TimelineScene, lane:
 
 function drawPlayhead(ctx: CanvasRenderingContext2D, x: number, height: number) {
   const px = Math.round(x) + 0.5;
-  ctx.fillStyle = `rgb(${ACCENT})`;
+  ctx.fillStyle = `rgb(${AMBER})`;
   ctx.fillRect(px - 0.75, 12, 1.5, height - 12);
-  // Pin head on the ruler.
   roundRect(ctx, px - 5.5, 2, 11, 12, 3);
   ctx.fill();
   ctx.beginPath();
@@ -279,6 +392,22 @@ function drawPlayhead(ctx: CanvasRenderingContext2D, x: number, height: number) 
   ctx.lineTo(px, 17);
   ctx.closePath();
   ctx.fill();
+}
+
+interface ClipBox {
+  x: number;
+  w: number;
+  /** Where a label should start: sticks to the left edge when the clip is scrolled. */
+  labelX: number;
+}
+
+function clipBox(x0: number, x1: number, width: number, minW = 0.5): ClipBox | null {
+  // Clamp far-off-screen edges so huge zooms never produce giant paths.
+  const x = Math.max(-8, x0) + CLIP_GAP;
+  const right = Math.min(width + 8, x1) - CLIP_GAP;
+  const w = Math.max(minW, right - x);
+  if (right - x < 0.5 && minW <= 0.5) return null;
+  return { x, w, labelX: Math.max(x, 0) };
 }
 
 function clip(
@@ -293,9 +422,8 @@ function clip(
   ctx.fillStyle = fill;
   roundRect(ctx, x, y, w, h, Math.min(CLIP_RADIUS, w / 2));
   ctx.fill();
-  // Top highlight, like a lit clip edge.
   if (w > 6) {
-    ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+    ctx.fillStyle = "rgba(255, 255, 255, 0.07)";
     ctx.fillRect(x + 2, y + 0.5, w - 4, 1);
   }
   if (stroke) {
@@ -306,18 +434,19 @@ function clip(
   }
 }
 
-function ghost(ctx: CanvasRenderingContext2D, x0: number, x1: number, lane: LaneBox) {
-  const w = x1 - x0;
-  if (w <= 0.5) return;
+function ghost(ctx: CanvasRenderingContext2D, x0: number, x1: number, lane: LaneBox, width: number) {
+  const a = Math.max(-8, x0);
+  const b = Math.min(width + 8, x1);
+  if (b - a <= 0.5) return;
   ctx.save();
-  roundRect(ctx, x0 + CLIP_GAP, lane.top, Math.max(1, w - CLIP_GAP * 2), lane.height, CLIP_RADIUS);
+  roundRect(ctx, a + CLIP_GAP, lane.top, Math.max(1, b - a - CLIP_GAP * 2), lane.height, CLIP_RADIUS);
   ctx.clip();
-  ctx.fillStyle = "rgba(255, 255, 255, 0.025)";
-  ctx.fillRect(x0, lane.top, w, lane.height);
+  ctx.fillStyle = "rgba(255, 255, 255, 0.022)";
+  ctx.fillRect(a, lane.top, b - a, lane.height);
   const pattern = hatchPattern(ctx);
   if (pattern) {
     ctx.fillStyle = pattern;
-    ctx.fillRect(x0, lane.top, w, lane.height);
+    ctx.fillRect(a, lane.top, b - a, lane.height);
   }
   ctx.restore();
 }
@@ -330,7 +459,7 @@ function hatchPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
   tile.height = 8;
   const t = tile.getContext("2d");
   if (!t) return null;
-  t.strokeStyle = "rgba(255, 255, 255, 0.07)";
+  t.strokeStyle = "rgba(255, 255, 255, 0.065)";
   t.lineWidth = 1;
   t.beginPath();
   t.moveTo(0, 8);
@@ -344,22 +473,22 @@ function hatchPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
   return hatch;
 }
 
-/** Draws the first candidate label that fits inside the clip, or nothing. */
+/** Draws the first candidate label that fits inside the visible part of the clip. */
 function label(
   ctx: CanvasRenderingContext2D,
-  x: number,
+  box: ClipBox,
   lane: LaneBox,
-  w: number,
   candidates: string[],
   color: string,
   font: string,
 ) {
+  const room = box.x + box.w - box.labelX;
   ctx.font = `600 10.5px ${font}`;
   ctx.textBaseline = "middle";
   for (const text of candidates) {
-    if (ctx.measureText(text).width + 12 <= w) {
+    if (ctx.measureText(text).width + 12 <= room) {
       ctx.fillStyle = color;
-      ctx.fillText(text, x + 6, lane.top + Math.min(lane.height / 2, 13));
+      ctx.fillText(text, box.labelX + 6, lane.top + Math.min(lane.height / 2, 13));
       return;
     }
   }
@@ -367,31 +496,20 @@ function label(
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
-  ctx.roundRect(x, y, Math.max(0, w), Math.max(0, h), Math.max(0, r));
-}
-
-function rulerLabel(t: number, major: number): string {
-  const minutes = Math.floor(t / 60);
-  const seconds = t - minutes * 60;
-  const ss = major < 1 ? seconds.toFixed(1).padStart(4, "0") : String(Math.round(seconds)).padStart(2, "0");
-  return `${String(minutes).padStart(2, "0")}:${ss}`;
+  ctx.roundRect(x, y, Math.max(0, w), Math.max(0, h), Math.max(0, Math.min(r, w / 2, h / 2)));
 }
 
 /** Maps a pointer position to a cut clip in the Cuts lane, or a scrub time. */
-export function hitTest(
-  x: number,
-  y: number,
-  width: number,
-  rawSec: number,
-  cuts: readonly CutSpan[],
-): TimelineHit {
-  const time = width > 0 ? Math.max(0, Math.min(rawSec, (x / width) * rawSec)) : 0;
+export function hitTest(x: number, y: number, width: number, view: View, cuts: readonly CutSpan[]): TimelineHit {
+  const scale = pxPerSec(view, width);
+  const time = scale > 0 ? Math.max(view.start, Math.min(view.end, view.start + x / scale)) : view.start;
   const lane = LANES[0]!;
-  if (y >= lane.top && y <= lane.top + lane.height) {
-    // Clips can be a few pixels wide; allow a small slop.
-    const slop = width > 0 ? (3 / width) * rawSec : 0;
+  if (y >= lane.top && y <= lane.top + lane.height && scale > 0) {
+    const slop = 3 / scale;
     const cut = cuts.find((c) => time >= c.start - slop && time <= c.end + slop);
     if (cut) return { kind: "cut", cut };
   }
   return { kind: "scrub", time };
 }
+
+export type TimelineHit = { kind: "cut"; cut: CutSpan } | { kind: "scrub"; time: number };

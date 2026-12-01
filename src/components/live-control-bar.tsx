@@ -15,10 +15,10 @@ const REASON_LABEL: Record<CutReason, string> = {
 
 /** Single-accent palette: reasons differ by opacity, not hue. */
 const REASON_FILL: Record<CutReason, string> = {
-  silence: "bg-white/25",
-  idle: "bg-white/45",
+  silence: "bg-amber/50",
+  idle: "bg-lavender/70",
   retake: "bg-accent/70",
-  manual: "bg-accent",
+  manual: "bg-amber",
 };
 
 const REASONS: CutReason[] = ["silence", "idle", "retake", "manual"];

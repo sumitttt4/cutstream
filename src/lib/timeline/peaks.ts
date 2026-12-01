@@ -1,31 +1,49 @@
 /**
- * Pure: reduces a dB envelope to one 0–1 peak per drawn column in a single pass,
- * so drawing never walks the whole envelope per frame. Cached by the caller.
+ * Pure multi-resolution peak table. Level 0 holds one 0–1 level per envelope
+ * hop; each next level halves the length by keeping the max of each pair.
+ * Any time range is then answered by reading at most a few cells, so the
+ * waveform redraws at any zoom without walking the envelope.
  */
-export function computePeaks(
-  envelope: ArrayLike<number>,
-  hopSec: number,
-  rawSec: number,
-  columns: number,
-  floorDb = -60,
-): Float32Array {
-  const count = Math.max(0, Math.floor(columns));
-  const peaks = new Float32Array(count);
-  if (count === 0 || !(rawSec > 0) || !(hopSec > 0)) return peaks;
-  peaks.fill(floorDb);
-  const scale = (hopSec / rawSec) * count;
+export interface PeakPyramid {
+  levels: Float32Array[];
+}
+
+export function buildPeakPyramid(envelope: ArrayLike<number>, floorDb = -60): PeakPyramid {
+  const base = new Float32Array(envelope.length);
   for (let hop = 0; hop < envelope.length; hop += 1) {
     const value = envelope[hop];
-    if (typeof value !== "number" || !Number.isFinite(value)) continue;
-    // A hop can span several columns when zoomed in; cover them all.
-    const first = Math.min(count - 1, Math.floor(hop * scale));
-    const last = Math.min(count - 1, Math.max(first, Math.ceil((hop + 1) * scale) - 1));
-    for (let column = first; column <= last; column += 1) {
-      if (value > (peaks[column] ?? floorDb)) peaks[column] = value;
+    base[hop] =
+      typeof value === "number" && Number.isFinite(value)
+        ? Math.max(0, Math.min(1, (value - floorDb) / -floorDb))
+        : 0;
+  }
+  const levels = [base];
+  let current = base;
+  while (current.length > 1) {
+    const next = new Float32Array(Math.ceil(current.length / 2));
+    for (let index = 0; index < next.length; index += 1) {
+      next[index] = Math.max(current[index * 2] ?? 0, current[index * 2 + 1] ?? 0);
     }
+    levels.push(next);
+    current = next;
   }
-  for (let column = 0; column < count; column += 1) {
-    peaks[column] = Math.max(0, Math.min(1, ((peaks[column] ?? floorDb) - floorDb) / -floorDb));
+  return { levels };
+}
+
+/** Max level over hops [from, to). */
+export function peakRange(pyramid: PeakPyramid, from: number, to: number): number {
+  const base = pyramid.levels[0];
+  if (!base || base.length === 0) return 0;
+  const a = Math.max(0, Math.floor(from));
+  const b = Math.min(base.length, Math.max(a + 1, Math.ceil(to)));
+  if (a >= base.length) return 0;
+  const level = Math.min(pyramid.levels.length - 1, Math.max(0, Math.floor(Math.log2(Math.max(1, b - a))) - 1));
+  const cells = pyramid.levels[level]!;
+  const size = 2 ** level;
+  let peak = 0;
+  for (let index = Math.floor(a / size); index < Math.ceil(b / size); index += 1) {
+    const value = cells[index] ?? 0;
+    if (value > peak) peak = value;
   }
-  return peaks;
+  return peak;
 }
