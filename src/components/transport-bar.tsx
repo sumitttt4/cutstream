@@ -6,6 +6,7 @@ import { rawToFinal } from "@/lib/timeline/skip";
 import { useStudioStore } from "@/store/use-studio-store";
 import { Kbd } from "@/components/kbd";
 import { Button } from "@/components/ui/button";
+import { Tip } from "@/components/tip";
 
 export function TransportBar({ onToggle, onCutHere }: { onToggle: () => void; onCutHere: () => void }) {
   const playing = useStudioStore((state) => state.playing);
@@ -84,28 +85,30 @@ export function TransportBar({ onToggle, onCutHere }: { onToggle: () => void; on
           {markIn !== null ? `Cut to here (from ${formatElapsed(markIn * 1000)})` : "Cut here"}
           <Kbd>S</Kbd>
         </Button>
-        <Button
-          size="lg"
-          variant="outline"
-          className="w-10 px-0"
-          onClick={undo}
-          disabled={!canUndo || busy}
-          aria-label="Undo"
-          title="Undo (Ctrl/⌘ Z)"
-        >
-          <Undo2 size={15} aria-hidden />
-        </Button>
-        <Button
-          size="lg"
-          variant="outline"
-          className="w-10 px-0"
-          onClick={redo}
-          disabled={!canRedo || busy}
-          aria-label="Redo"
-          title="Redo (Ctrl/⌘ Shift Z)"
-        >
-          <Redo2 size={15} aria-hidden />
-        </Button>
+        <Tip label="Undo (Ctrl/⌘ Z)">
+          <Button
+            size="lg"
+            variant="outline"
+            className="w-10 px-0"
+            onClick={undo}
+            disabled={!canUndo || busy}
+            aria-label="Undo"
+          >
+            <Undo2 size={15} aria-hidden />
+          </Button>
+        </Tip>
+        <Tip label="Redo (Ctrl/⌘ Shift Z)">
+          <Button
+            size="lg"
+            variant="outline"
+            className="w-10 px-0"
+            onClick={redo}
+            disabled={!canRedo || busy}
+            aria-label="Redo"
+          >
+            <Redo2 size={15} aria-hidden />
+          </Button>
+        </Tip>
       </div>
     </div>
   );

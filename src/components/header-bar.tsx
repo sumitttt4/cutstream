@@ -4,6 +4,7 @@ import { MonitorPlay, Square, X } from "lucide-react";
 import { AccountMenu } from "@/components/account-menu";
 import type { CaptureSource, StudioPhase } from "@/lib/types";
 import { Button } from "@/components/ui/button";
+import { Tip } from "@/components/tip";
 
 export function HeaderBar({
   phase,
@@ -75,17 +76,18 @@ export function HeaderBar({
           Live Demo
         </Button>
         {reviewing ? (
-          <Button
-            size="lg"
-            variant="outline"
-            className="w-10 px-0"
-            onClick={onClose}
-            disabled={phase === "exporting"}
-            aria-label="Close review"
-            title="Close review (the session stays saved)"
-          >
-            <X size={16} aria-hidden />
-          </Button>
+          <Tip label="Close review (the session stays saved)" side="bottom">
+            <Button
+              size="lg"
+              variant="outline"
+              className="w-10 px-0"
+              onClick={onClose}
+              disabled={phase === "exporting"}
+              aria-label="Close review"
+            >
+              <X size={16} aria-hidden />
+            </Button>
+          </Tip>
         ) : null}
         <AccountMenu />
       </div>
