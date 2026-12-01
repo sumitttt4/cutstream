@@ -8,6 +8,7 @@ import {
   DEFAULT_RULES,
   type CaptureSource,
   type CutReason,
+  type CutTrim,
   type DetectedSpan,
   type DetectorRules,
   type SessionData,
@@ -66,6 +67,7 @@ interface StudioState {
   review: ReviewSession | null;
   manualCuts: DetectedSpan[];
   disabledCutIds: string[];
+  trims: Record<string, CutTrim>;
   cutList: CutList | null;
   past: EditState[];
   future: EditState[];
@@ -91,6 +93,11 @@ interface StudioState {
   toggleCut: (id: string) => void;
   setAllCuts: (active: boolean) => void;
   addManualCut: (start: number, end: number) => void;
+  /**
+   * Sets (or with null, clears) one cut's trimmed bounds. Drags call it per
+   * move without recording; call checkpoint() once when the drag starts.
+   */
+  setTrim: (id: string, trim: CutTrim | null, record?: boolean) => void;
   undo: () => void;
   redo: () => void;
 
@@ -109,6 +116,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
       rules: state.rules,
       manualCuts: state.manualCuts,
       disabledCutIds: state.disabledCutIds,
+      trims: state.trims,
     };
   };
 
@@ -152,6 +160,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
     review: null,
     manualCuts: [],
     disabledCutIds: [],
+    trims: {},
     cutList: null,
     past: [],
     future: [],
@@ -177,6 +186,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
         cutList: null,
         manualCuts: [],
         disabledCutIds: [],
+        trims: {},
         past: [],
         future: [],
         exportState: IDLE_EXPORT,
@@ -205,6 +215,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
         rules: { ...DEFAULT_RULES, ...data.manifest.rules },
         manualCuts: data.manifest.manualCuts,
         disabledCutIds: data.manifest.disabledCutIds,
+        trims: data.manifest.trims ?? {},
       };
       set({
         phase: "review",
@@ -234,6 +245,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
         cutList: null,
         manualCuts: [],
         disabledCutIds: [],
+        trims: {},
         past: [],
         future: [],
         playing: false,
@@ -265,6 +277,12 @@ export const useStudioStore = create<StudioState>((set, get) => {
         { ...editState(), manualCuts: [...get().manualCuts, { start: from, end: to, reason: "manual" }] },
         true,
       );
+    },
+    setTrim: (id, trim, record = false) => {
+      const trims = { ...get().trims };
+      if (trim) trims[id] = { start: trim.start, end: trim.end };
+      else delete trims[id];
+      applyEdit({ ...editState(), trims }, record);
     },
     undo: () => {
       const { past, future } = get();
@@ -324,7 +342,10 @@ function pushHistory(past: EditState[], entry: EditState): EditState[] {
 
 function sameEdit(a: EditState, b: EditState): boolean {
   return (
-    a.rules === b.rules && a.manualCuts === b.manualCuts && a.disabledCutIds === b.disabledCutIds
+    a.rules === b.rules &&
+    a.manualCuts === b.manualCuts &&
+    a.disabledCutIds === b.disabledCutIds &&
+    a.trims === b.trims
   );
 }
 

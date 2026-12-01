@@ -46,7 +46,8 @@ export function ReviewWorkspace() {
       if (
         state.rules === previous.rules &&
         state.manualCuts === previous.manualCuts &&
-        state.disabledCutIds === previous.disabledCutIds
+        state.disabledCutIds === previous.disabledCutIds &&
+        state.trims === previous.trims
       ) {
         return;
       }
@@ -60,6 +61,7 @@ export function ReviewWorkspace() {
           rules: current.rules,
           manualCuts: current.manualCuts,
           disabledCutIds: current.disabledCutIds,
+          trims: current.trims,
         }).catch(() => undefined);
       }, SAVE_DEBOUNCE_MS);
     });

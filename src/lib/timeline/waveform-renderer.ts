@@ -120,7 +120,20 @@ export interface TimelineScene {
   numFont: string;
   /** Thumbnails for the Take lane; null until (or unless) they decode. */
   filmstrip: Filmstrip | null;
+  /** The cut edge under the pointer or being dragged. */
+  activeEdge: EdgeTarget | null;
 }
+
+export type EdgeSide = "start" | "end";
+
+export interface EdgeTarget {
+  id: string;
+  side: EdgeSide;
+  dragging: boolean;
+}
+
+/** Pointer distance (px) at which a cut edge becomes grabbable. */
+export const EDGE_GRAB_PX = 5;
 
 /** The per-frame overlay: playhead, pending mark range and the hover line. */
 export interface TimelineOverlay {
@@ -226,7 +239,38 @@ export function drawTimelineStatic(ctx: CanvasRenderingContext2D, scene: Timelin
       cut.active ? CUT_TEXT[cut.reason] : "rgba(255, 255, 255, 0.45)",
       scene.sansFont,
     );
+    // Trimmed cuts carry a thin amber edge so edited bounds are recognisable.
+    if (cut.trimmed && box.w > 4) {
+      ctx.fillStyle = `rgba(${AMBER}, 0.9)`;
+      ctx.fillRect(box.x + 1, cutsLane.top + 4, 2, cutsLane.height - 8);
+      ctx.fillRect(box.x + box.w - 3, cutsLane.top + 4, 2, cutsLane.height - 8);
+    }
   }
+
+  drawEdgeAffordance(ctx, scene, toX, cutsLane, height);
+}
+
+/** Grip on the hovered edge; while dragging, an amber guide through every lane. */
+function drawEdgeAffordance(
+  ctx: CanvasRenderingContext2D,
+  scene: TimelineScene,
+  toX: (t: number) => number,
+  cutsLane: LaneBox,
+  height: number,
+) {
+  const edge = scene.activeEdge;
+  if (!edge) return;
+  const cut = scene.cuts.find((c) => c.id === edge.id);
+  if (!cut) return;
+  const x = Math.round(toX(edge.side === "start" ? cut.start : cut.end));
+  if (x < -4 || x > scene.width + 4) return;
+  if (edge.dragging) {
+    ctx.fillStyle = `rgba(${AMBER}, 0.85)`;
+    ctx.fillRect(x - 0.5, RULER_HEIGHT, 1, height - RULER_HEIGHT);
+  }
+  ctx.fillStyle = edge.dragging ? `rgb(${AMBER})` : "rgba(255, 255, 255, 0.95)";
+  roundRect(ctx, x - 2, cutsLane.top + 3, 4, cutsLane.height - 6, 2);
+  ctx.fill();
 }
 
 /** Overlay layer: hover line, mark range and playhead — cheap enough for every frame. */
@@ -572,6 +616,34 @@ function label(
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
   ctx.roundRect(x, y, Math.max(0, w), Math.max(0, h), Math.max(0, Math.min(r, w / 2, h / 2)));
+}
+
+/**
+ * The cut edge within EDGE_GRAB_PX of the pointer. Any cut's edges are
+ * grabbable in the Cuts lane; in the Take and Audio lanes only active cuts'
+ * edges (the boundaries of kept clips) are.
+ */
+export function hitEdge(
+  x: number,
+  y: number,
+  width: number,
+  view: View,
+  cuts: readonly CutSpan[],
+): { cut: CutSpan; side: EdgeSide } | null {
+  const scale = pxPerSec(view, width);
+  if (scale <= 0) return null;
+  const lane = LANES.find((box) => y >= box.top && y <= box.top + box.height);
+  if (!lane) return null;
+  let best: { cut: CutSpan; side: EdgeSide; distance: number } | null = null;
+  for (const cut of cuts) {
+    if (lane.id !== "cuts" && !cut.active) continue;
+    for (const side of ["start", "end"] as const) {
+      const edgeX = ((side === "start" ? cut.start : cut.end) - view.start) * scale;
+      const distance = Math.abs(edgeX - x);
+      if (distance <= EDGE_GRAB_PX && (!best || distance < best.distance)) best = { cut, side, distance };
+    }
+  }
+  return best ? { cut: best.cut, side: best.side } : null;
 }
 
 /** Maps a pointer position to a cut clip in the Cuts lane, or a scrub time. */

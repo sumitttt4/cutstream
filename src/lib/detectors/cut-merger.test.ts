@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cutId, keptSpans, mergeCuts } from "@/lib/detectors/cut-merger";
+import { MIN_CUT_SEC, applyTrims, cutId, keptSpans, mergeCuts } from "@/lib/detectors/cut-merger";
 import type { CutSpan } from "@/lib/types";
 
 describe("mergeCuts", () => {
@@ -130,5 +130,75 @@ describe("keptSpans inversion", () => {
     const keptSec = kept.reduce((t, s) => t + s.end - s.start, 0);
     const cutSec = cuts.reduce((t, s) => t + s.end - s.start, 0);
     expect(keptSec + cutSec).toBeCloseTo(9);
+  });
+});
+
+describe("applyTrims", () => {
+  const base = () =>
+    mergeCuts(
+      [
+        { start: 2, end: 4, reason: "silence" },
+        { start: 6, end: 8, reason: "idle" },
+      ],
+      10,
+    );
+
+  it("returns the list unchanged without trims", () => {
+    const list = base();
+    expect(applyTrims(list, undefined)).toBe(list);
+    expect(applyTrims(list, {})).toBe(list);
+  });
+
+  it("moves a cut's edges, keeps its id, and recomputes kept time", () => {
+    const list = base();
+    const id = list.cuts[0]!.id;
+    const trimmed = applyTrims(list, { [id]: { start: 2.5, end: 3.5 } });
+    expect(trimmed.cuts[0]).toMatchObject({ id, start: 2.5, end: 3.5, trimmed: true });
+    expect(trimmed.cuts[1]!.trimmed).toBeUndefined();
+    expect(trimmed.kept).toEqual([
+      { start: 0, end: 2.5 },
+      { start: 3.5, end: 6 },
+      { start: 8, end: 10 },
+    ]);
+    expect(trimmed.finalSec).toBeCloseTo(7);
+    expect(trimmed.savedSec).toBeCloseTo(3);
+  });
+
+  it("never lets a trim overlap its neighbours or leave the recording", () => {
+    const list = base();
+    const [a, b] = list.cuts;
+    const trimmed = applyTrims(list, {
+      [a!.id]: { start: -3, end: 7 },
+      [b!.id]: { start: 5, end: 12 },
+    });
+    expect(trimmed.cuts[0]).toMatchObject({ start: 0, end: 5 });
+    expect(trimmed.cuts[1]).toMatchObject({ start: 5, end: 10 });
+  });
+
+  it("stops a dragged edge at an untouched neighbour", () => {
+    const list = base();
+    const id = list.cuts[0]!.id;
+    const trimmed = applyTrims(list, { [id]: { start: 2, end: 9 } });
+    expect(trimmed.cuts[0]).toMatchObject({ start: 2, end: 6 });
+    expect(trimmed.cuts[1]).toMatchObject({ start: 6, end: 8 });
+  });
+
+  it("keeps a minimum length when edges are dragged past each other", () => {
+    const list = base();
+    const id = list.cuts[0]!.id;
+    const trimmed = applyTrims(list, { [id]: { start: 3, end: 3 } });
+    expect(trimmed.cuts[0]!.end - trimmed.cuts[0]!.start).toBeCloseTo(MIN_CUT_SEC);
+  });
+
+  it("ignores trims for cuts that no longer exist", () => {
+    const list = base();
+    expect(applyTrims(list, { "silence:0-1": { start: 0, end: 1 } }).cuts).toEqual(list.cuts);
+  });
+
+  it("restored cuts can be trimmed but do not remove time", () => {
+    const merged = mergeCuts([{ start: 2, end: 4, reason: "silence" }], 10, ["silence:20-40"]);
+    const trimmed = applyTrims(merged, { "silence:20-40": { start: 1, end: 5 } });
+    expect(trimmed.cuts[0]).toMatchObject({ start: 1, end: 5, active: false });
+    expect(trimmed.finalSec).toBe(10);
   });
 });
