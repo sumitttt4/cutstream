@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { LEGAL_LINKS } from "@/components/legal-page";
+import { REFUND_DAYS } from "@/lib/site";
 import { Check } from "lucide-react";
 import { PricingCta } from "@/components/pricing-cta";
 import { PRO_PRICE_LABEL } from "@/lib/billing/client";
@@ -107,6 +109,16 @@ export default function PricingPage() {
             </div>
           ))}
         </section>
+        <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-6 text-sm text-muted-foreground">
+          <p>One payment. {REFUND_DAYS}-day refund, no questions asked.</p>
+          <nav aria-label="Legal" className="-mx-2 flex items-center">
+            {LEGAL_LINKS.map((link) => (
+              <Link key={link.href} href={link.href} className="studio-link px-2 py-2.5">
+                {link.label}
+              </Link>
+            ))}
+          </nav>
+        </footer>
       </div>
     </main>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import { FileExportIcon, Film02Icon } from "@hugeicons/core-free-icons";
 import { BILLING_ENABLED, claimExport, fetchEntitlement, settleExport } from "@/lib/billing/client";
 import { FREE_EXPORTS } from "@/lib/billing/quota";
@@ -142,6 +143,7 @@ export function ExportPanel({ onBeforeExport }: { onBeforeExport: () => void }) 
         {running ? `Exporting ${Math.round(exportState.progress * 100)}%` : "Export trimmed video"}
       </Button>
       <ExportAllowance />
+      <SlowExportNotice />
       {running ? (
         <Button size="lg" variant="outline" className="w-full" onClick={cancelActiveExport}>
           Cancel
@@ -227,3 +229,24 @@ function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
+
+/**
+ * Exports are fast where WebCodecs can encode (Chrome, Edge). Elsewhere they fall
+ * back to real-time recording; say so before someone waits on a long take.
+ */
+function SlowExportNotice() {
+  const slow = useSyncExternalStore(
+    noopSubscribe,
+    () => typeof VideoEncoder === "undefined",
+    () => false,
+  );
+  if (!slow) return null;
+  return (
+    <p className="text-xs leading-5 text-muted-foreground">
+      This browser exports in real time, so a 10-minute take takes about 10 minutes. Chrome and Edge export several
+      times faster.
+    </p>
+  );
+}
+
+const noopSubscribe = () => () => undefined;
