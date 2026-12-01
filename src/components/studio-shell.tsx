@@ -3,16 +3,19 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HeaderBar } from "@/components/header-bar";
 import { LiveControlBar } from "@/components/live-control-bar";
+import { RecoveryBanner } from "@/components/recovery-banner";
+import { ReviewWorkspace } from "@/components/review-workspace";
 import { VideoStage } from "@/components/video-stage";
 import { startDemoSimulator } from "@/lib/capture/demo-simulator";
 import { captureErrorMessage } from "@/lib/capture/errors";
+import { startRecordingSession, type RecordingSession } from "@/lib/capture/recording-session";
 import {
   getCaptureResourceSnapshot,
   subscribeCaptureResources,
 } from "@/lib/capture/resources";
 import { startScreenCapture } from "@/lib/capture/screen-capture";
-import { startLiveDetector, type LiveDetector } from "@/lib/detectors/live-detector";
-import type { ActiveCapture } from "@/lib/types";
+import { deleteSession, listSessions, loadSession } from "@/lib/storage/opfs-store";
+import type { ActiveCapture, SessionManifest } from "@/lib/types";
 import { useStudioStore } from "@/store/use-studio-store";
 
 export function StudioShell() {
@@ -23,20 +26,26 @@ export function StudioShell() {
   const warning = useStudioStore((state) => state.warning);
   const error = useStudioStore((state) => state.error);
   const notice = useStudioStore((state) => state.notice);
+  const rules = useStudioStore((state) => state.rules);
+  const live = useStudioStore((state) => state.live);
+  const review = useStudioStore((state) => state.review);
   const begin = useStudioStore((state) => state.begin);
   const end = useStudioStore((state) => state.end);
   const setError = useStudioStore((state) => state.setError);
   const setNotice = useStudioStore((state) => state.setNotice);
-  const rules = useStudioStore((state) => state.rules);
-  const live = useStudioStore((state) => state.live);
   const setLive = useStudioStore((state) => state.setLive);
+  const openReview = useStudioStore((state) => state.openReview);
+  const closeReview = useStudioStore((state) => state.closeReview);
 
   const sessionRef = useRef<ActiveCapture | null>(null);
-  const detectorRef = useRef<LiveDetector | null>(null);
+  const recordingRef = useRef<RecordingSession | null>(null);
   const tokenRef = useRef(0);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [busy, setBusy] = useState(false);
+  const [finishing, setFinishing] = useState(false);
   const [playbackBlocked, setPlaybackBlocked] = useState(false);
+  const [recoverable, setRecoverable] = useState<SessionManifest | null>(null);
+  const [recovering, setRecovering] = useState(false);
   const resources = useSyncExternalStore(
     subscribeCaptureResources,
     getCaptureResourceSnapshot,
@@ -70,79 +79,78 @@ export function StudioShell() {
     });
   }, []);
 
-  /** Freezes the live Cut-List into the last-take summary and releases the taps. */
-  const finishDetection = useCallback(() => {
-    const detector = detectorRef.current;
-    detectorRef.current = null;
-    if (!detector) return;
-    detector.stop();
-    setLive(detector.snapshot(useStudioStore.getState().rules));
-  }, [setLive]);
-
-  const startDetection = useCallback(
-    (capture: ActiveCapture) => {
-      const token = tokenRef.current;
-      void startLiveDetector(capture.stream)
-        .then((detector) => {
-          if (tokenRef.current !== token || sessionRef.current !== capture) {
-            detector.stop();
-            return;
-          }
-          detectorRef.current = detector;
-        })
-        .catch(() => {
-          if (tokenRef.current === token) setNotice("Live cut detection could not start.");
-        });
-    },
-    [setNotice],
-  );
-
-  const stop = useCallback(() => {
+  /** Stop: finalize the take and open the pre-trimmed review. */
+  const stop = useCallback(async () => {
     tokenRef.current += 1;
-    const current = sessionRef.current;
+    const capture = sessionRef.current;
+    const recording = recordingRef.current;
     sessionRef.current = null;
+    recordingRef.current = null;
     setBusy(false);
     setPlaybackBlocked(false);
     clearPreview();
-    finishDetection();
-    current?.stop();
-    end();
-  }, [clearPreview, end, finishDetection]);
 
-  const retake = useCallback(() => {
-    const detector = detectorRef.current;
-    if (!detector) return;
-    detector.markRetake();
-    setLive(detector.snapshot(useStudioStore.getState().rules));
-  }, [setLive]);
+    if (!recording) {
+      capture?.stop();
+      end();
+      return;
+    }
 
-  const toggleManual = useCallback(() => {
-    const detector = detectorRef.current;
-    if (!detector) return;
-    detector.toggleManual();
-    setLive(detector.snapshot(useStudioStore.getState().rules));
-  }, [setLive]);
+    setFinishing(true);
+    try {
+      const data = await recording.finish(useStudioStore.getState().rules);
+      capture?.stop();
+      if (data.media.size === 0) {
+        end();
+        setNotice("The take was too short to keep.");
+        return;
+      }
+      openReview(data, false);
+      setRecoverable(null);
+    } catch (finishError) {
+      capture?.stop();
+      end();
+      setError(`The take could not be finished: ${captureErrorMessage(finishError)}`);
+    } finally {
+      setFinishing(false);
+    }
+  }, [clearPreview, end, openReview, setError, setNotice]);
 
   const adopt = useCallback(
     (capture: ActiveCapture) => {
-      const previous = sessionRef.current;
-      finishDetection();
       sessionRef.current = capture;
-      if (previous && previous !== capture) previous.stop();
       playPreview(capture);
-      begin({
-        source: capture.source,
-        stream: capture.stream,
-        warning: capture.warning,
-      });
-      startDetection(capture);
+      begin({ source: capture.source, stream: capture.stream, warning: capture.warning });
       if (capture.warning) setNotice(capture.warning);
+      setRecoverable(null);
+
+      const token = tokenRef.current;
+      void startRecordingSession(capture, useStudioStore.getState().rules)
+        .then((recording) => {
+          if (tokenRef.current !== token || sessionRef.current !== capture) {
+            recording.abort();
+            return;
+          }
+          recordingRef.current = recording;
+          if (!recording.persistent) {
+            setNotice("Session storage is unavailable, so this take is kept in memory only.");
+          }
+        })
+        .catch((recordError: unknown) => {
+          if (tokenRef.current !== token) return;
+          setError(`Recording could not start: ${captureErrorMessage(recordError)}`);
+          tokenRef.current += 1;
+          sessionRef.current = null;
+          clearPreview();
+          capture.stop();
+          end();
+        });
     },
-    [begin, finishDetection, playPreview, setNotice, startDetection],
+    [begin, clearPreview, end, playPreview, setError, setNotice],
   );
 
   const record = useCallback(() => {
-    if (busy) return;
+    if (busy || finishing) return;
     const token = tokenRef.current + 1;
     tokenRef.current = token;
     setBusy(true);
@@ -151,12 +159,8 @@ export function StudioShell() {
     void startScreenCapture({
       onScreenShareEnded: () => {
         if (tokenRef.current !== token) return;
-        if (sessionRef.current) sessionRef.current = null;
-        setPlaybackBlocked(false);
-        clearPreview();
-        finishDetection();
-        end();
         setNotice("Screen sharing ended.");
+        void stop();
       },
     })
       .then((capture) => {
@@ -173,10 +177,10 @@ export function StudioShell() {
       .finally(() => {
         if (tokenRef.current === token) setBusy(false);
       });
-  }, [adopt, busy, clearPreview, end, finishDetection, setError, setNotice]);
+  }, [adopt, busy, finishing, setError, setNotice, stop]);
 
   const demo = useCallback(() => {
-    if (busy) return;
+    if (busy || finishing) return;
     tokenRef.current += 1;
     setError(null);
     try {
@@ -184,12 +188,58 @@ export function StudioShell() {
     } catch (demoError) {
       setError(captureErrorMessage(demoError));
     }
-  }, [adopt, busy, setError]);
+  }, [adopt, busy, finishing, setError]);
 
   const resume = useCallback(() => {
     const current = sessionRef.current;
     if (current) playPreview(current);
   }, [playPreview]);
+
+  const retake = useCallback(() => {
+    const recording = recordingRef.current;
+    if (!recording) return;
+    recording.markRetake();
+    setLive(recording.snapshot(useStudioStore.getState().rules));
+  }, [setLive]);
+
+  const toggleManual = useCallback(() => {
+    const recording = recordingRef.current;
+    if (!recording) return;
+    recording.toggleManual();
+    setLive(recording.snapshot(useStudioStore.getState().rules));
+  }, [setLive]);
+
+  const recover = useCallback(
+    (manifest: SessionManifest) => {
+      setRecovering(true);
+      loadSession(manifest.id)
+        .then((data) => {
+          openReview(data, true);
+          setRecoverable(null);
+        })
+        .catch((loadError: unknown) => {
+          setError(`That session could not be recovered: ${captureErrorMessage(loadError)}`);
+        })
+        .finally(() => setRecovering(false));
+    },
+    [openReview, setError],
+  );
+
+  // Offer the newest saved session on load.
+  useEffect(() => {
+    let cancelled = false;
+    listSessions()
+      .then((sessions) => {
+        const latest = sessions[0];
+        if (!cancelled && latest && latest.chunkCount > 0 && useStudioStore.getState().phase === "idle") {
+          setRecoverable(latest);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -211,8 +261,8 @@ export function StudioShell() {
 
   useEffect(() => {
     return () => {
-      detectorRef.current?.stop();
-      detectorRef.current = null;
+      recordingRef.current?.abort();
+      recordingRef.current = null;
       sessionRef.current?.stop();
       sessionRef.current = null;
     };
@@ -221,8 +271,8 @@ export function StudioShell() {
   useEffect(() => {
     if (phase !== "recording") return;
     const tick = () => {
-      const detector = detectorRef.current;
-      if (detector) setLive(detector.snapshot(rules));
+      const recording = recordingRef.current;
+      if (recording) setLive(recording.snapshot(rules));
     };
     tick();
     const id = window.setInterval(tick, 250);
@@ -237,7 +287,7 @@ export function StudioShell() {
       const key = event.key.toLowerCase();
       if (event.key === "Escape") {
         event.preventDefault();
-        stop();
+        void stop();
       } else if (key === "x") {
         event.preventDefault();
         retake();
@@ -262,31 +312,52 @@ export function StudioShell() {
       ? { tone: "notice" as const, message: notice, dismiss: () => setNotice(null) }
       : null;
 
+  const reviewing = (phase === "review" || phase === "exporting") && review !== null;
+
   return (
     <div className="studio relative flex h-dvh min-h-0 flex-col overflow-hidden bg-canvas text-ink">
       <HeaderBar
         phase={phase}
         source={source}
         busy={busy}
+        finishing={finishing}
+        recovered={review?.recovered ?? false}
         onRecord={record}
         onDemo={demo}
-        onStop={stop}
+        onStop={() => void stop()}
+        onClose={closeReview}
       />
-      <VideoStage
-        videoRef={videoRef}
-        stream={stream}
-        source={source}
-        startedAt={startedAt}
-        warning={warning}
-        playbackBlocked={playbackBlocked}
-        onResume={resume}
-      />
-      <LiveControlBar
-        live={live}
-        recording={phase === "recording"}
-        onRetake={retake}
-        onManual={toggleManual}
-      />
+      {recoverable && phase === "idle" ? (
+        <RecoveryBanner
+          manifest={recoverable}
+          busy={recovering}
+          onRecover={() => recover(recoverable)}
+          onDiscard={() => {
+            void deleteSession(recoverable.id);
+            setRecoverable(null);
+          }}
+          onDismiss={() => setRecoverable(null)}
+        />
+      ) : null}
+      {reviewing ? (
+        <ReviewWorkspace />
+      ) : (
+        <>
+          <VideoStage
+            videoRef={videoRef}
+            stream={stream}
+            source={source}
+            startedAt={startedAt}
+            warning={warning}
+            playbackBlocked={playbackBlocked}
+            finishing={finishing}
+            onResume={resume}
+          />
+          {phase === "recording" ? (
+            <LiveControlBar live={live} onRetake={retake} onManual={toggleManual} />
+          ) : null}
+        </>
+      )}
       <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline px-4 py-2.5 font-mono text-xs tabular-nums text-muted sm:px-5">
         <p>
           {resources.liveTracks} live tracks · {resources.audioContexts} audio contexts
@@ -294,7 +365,7 @@ export function StudioShell() {
         <p>{isolated}</p>
       </footer>
       {toast ? (
-        <div className="pointer-events-none absolute inset-x-0 bottom-14 flex justify-center px-4">
+        <div className="pointer-events-none absolute inset-x-0 bottom-14 z-20 flex justify-center px-4">
           <div
             className="pointer-events-auto flex max-w-md items-start gap-3 border border-hairline bg-surface px-3 py-2 text-sm"
             role={toast.tone === "error" ? "alert" : "status"}

@@ -50,14 +50,31 @@ export interface KeptSpan {
 }
 
 export interface SessionManifest {
+  version: 1;
   id: string;
   createdAt: string;
+  updatedAt: string;
+  source: CaptureSource;
   mimeType: string;
   hopSec: number;
   rawDurationSec: number;
+  /** False until Stop completes; an unfinalized session on load is a crash to recover. */
+  finalized: boolean;
+  chunkCount: number;
+  hasAudio: boolean;
+  hasVideo: boolean;
   rules: DetectorRules;
-  manualCuts: Omit<CutSpan, "id" | "active">[];
+  /** Retake (X), live manual (M) and review "Cut here" (S) spans, in raw seconds. */
+  manualCuts: DetectedSpan[];
   disabledCutIds: string[];
+}
+
+/** Everything needed to open a session in review: media plus the saved envelopes. */
+export interface SessionData {
+  manifest: SessionManifest;
+  media: Blob;
+  audioEnvelope: Float32Array;
+  motionEnvelope: Float32Array;
 }
 
 export interface ActiveCapture {

@@ -1,0 +1,104 @@
+"use client";
+
+import { Pause, Play, Redo2, Scissors, Undo2 } from "lucide-react";
+import { formatElapsed } from "@/lib/format-elapsed";
+import { rawToFinal } from "@/lib/timeline/skip";
+import { useStudioStore } from "@/store/use-studio-store";
+import { Kbd } from "@/components/kbd";
+
+export function TransportBar({
+  onToggle,
+  onCutHere,
+}: {
+  onToggle: () => void;
+  onCutHere: () => void;
+}) {
+  const playing = useStudioStore((state) => state.playing);
+  const currentTime = useStudioStore((state) => state.currentTime);
+  const mode = useStudioStore((state) => state.mode);
+  const setMode = useStudioStore((state) => state.setMode);
+  const markIn = useStudioStore((state) => state.markIn);
+  const cutList = useStudioStore((state) => state.cutList);
+  const canUndo = useStudioStore((state) => state.past.length > 0);
+  const canRedo = useStudioStore((state) => state.future.length > 0);
+  const undo = useStudioStore((state) => state.undo);
+  const redo = useStudioStore((state) => state.redo);
+  const busy = useStudioStore((state) => state.exportState.status === "running");
+
+  const raw = cutList?.rawSec ?? 0;
+  const final = cutList ? rawToFinal(cutList.kept, currentTime) : 0;
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <button
+        type="button"
+        className="studio-button studio-button-primary w-[6.5rem]"
+        onClick={onToggle}
+        disabled={busy}
+        aria-label={playing ? "Pause" : "Play"}
+      >
+        {playing ? <Pause size={15} fill="currentColor" aria-hidden /> : <Play size={15} fill="currentColor" aria-hidden />}
+        {playing ? "Pause" : "Play"}
+        <Kbd tone="onAccent">Space</Kbd>
+      </button>
+
+      <div className="font-mono text-xs tabular-nums leading-5">
+        <p className="text-ink">
+          {formatElapsed(currentTime * 1000)} <span className="text-muted">/ {formatElapsed(raw * 1000)} raw</span>
+        </p>
+        <p className="text-muted">
+          {formatElapsed(final * 1000)} / {formatElapsed((cutList?.finalSec ?? 0) * 1000)} final
+        </p>
+      </div>
+
+      <div className="flex border border-hairline" role="radiogroup" aria-label="Preview mode">
+        {(["auto", "raw"] as const).map((value) => (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={mode === value}
+            className={`h-9 px-3 text-sm ${mode === value ? "bg-surface text-ink" : "text-muted hover:text-ink"}`}
+            onClick={() => setMode(value)}
+          >
+            {value === "auto" ? "Auto-Cut" : "Raw"}
+          </button>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+        <button
+          type="button"
+          className={`studio-button ${markIn !== null ? "studio-button-stop border-accent" : "studio-button-secondary"}`}
+          onClick={onCutHere}
+          disabled={busy}
+          aria-pressed={markIn !== null}
+        >
+          <Scissors size={15} aria-hidden />
+          {markIn !== null ? `Cut to here (from ${formatElapsed(markIn * 1000)})` : "Cut here"}
+          <Kbd>S</Kbd>
+        </button>
+        <button
+          type="button"
+          className="studio-button studio-button-secondary w-10 px-0"
+          onClick={undo}
+          disabled={!canUndo || busy}
+          aria-label="Undo"
+          title="Undo (Ctrl/⌘ Z)"
+        >
+          <Undo2 size={15} aria-hidden />
+        </button>
+        <button
+          type="button"
+          className="studio-button studio-button-secondary w-10 px-0"
+          onClick={redo}
+          disabled={!canRedo || busy}
+          aria-label="Redo"
+          title="Redo (Ctrl/⌘ Shift Z)"
+        >
+          <Redo2 size={15} aria-hidden />
+        </button>
+      </div>
+    </div>
+  );
+}

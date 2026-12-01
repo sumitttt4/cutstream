@@ -1,9 +1,10 @@
 import { watchAudioContext } from "@/lib/capture/resources";
-import { mergeCuts, type CutList } from "@/lib/detectors/cut-merger";
+import { analyzeSession } from "@/lib/detectors/analyze";
+import type { CutList } from "@/lib/detectors/cut-merger";
 import { EnvelopeBuffer } from "@/lib/detectors/envelope-buffer";
 import { ENVELOPE_PROCESSOR, ENVELOPE_WORKLET_SOURCE } from "@/lib/detectors/envelope-worklet";
 import { startIdleDiff, type IdleDiffSampler } from "@/lib/detectors/idle-diff";
-import { detectSilence, SILENCE_FLOOR_DB } from "@/lib/detectors/silence-gate";
+import { SILENCE_FLOOR_DB } from "@/lib/detectors/silence-gate";
 import { HOP_SEC, type DetectedSpan, type DetectorRules } from "@/lib/types";
 
 export const RETAKE_SEC = 5;
@@ -27,7 +28,11 @@ export interface LiveDetector {
   markRetake: () => void;
   /** M: open a manual cut, or close the open one. Returns whether a cut is now open. */
   toggleManual: () => boolean;
-  snapshot: (rules: DetectorRules, disabledCutIds?: Iterable<string>) => LiveSnapshot;
+  snapshot: (rules: DetectorRules, disabledCutIds?: string[]) => LiveSnapshot;
+  /** Copies of both envelopes, for persistence. */
+  envelopes: () => { audio: Float32Array; motion: Float32Array };
+  /** Closed retake/manual spans so far. */
+  edits: () => DetectedSpan[];
   /** Freezes the clock, closes any open manual cut, and releases audio + video sampling. */
   stop: () => void;
 }
@@ -38,7 +43,15 @@ export interface LiveDetector {
  * from a 64×36 sampler. Live hotkey edits are kept as raw spans; every
  * snapshot re-runs the pure gate + merger over the envelopes.
  */
-export async function startLiveDetector(stream: MediaStream): Promise<LiveDetector> {
+export interface LiveDetectorOptions {
+  /** performance.now() of media t = 0 (the recorder start). Defaults to now. */
+  origin?: number;
+}
+
+export async function startLiveDetector(
+  stream: MediaStream,
+  options: LiveDetectorOptions = {},
+): Promise<LiveDetector> {
   const hopSec = HOP_SEC;
   const audioEnvelope = new EnvelopeBuffer(SILENCE_FLOOR_DB);
   const motionEnvelope = new EnvelopeBuffer(0);
@@ -46,7 +59,7 @@ export async function startLiveDetector(stream: MediaStream): Promise<LiveDetect
   const audioTracks = stream.getAudioTracks().filter((track) => track.readyState === "live");
   const videoTrack = stream.getVideoTracks().find((track) => track.readyState === "live") ?? null;
 
-  let startedAt = performance.now();
+  const startedAt = options.origin ?? performance.now();
   let stoppedAt: number | null = null;
   let manualOpenAt: number | null = null;
   let latestDb: number | null = null;
@@ -55,14 +68,11 @@ export async function startLiveDetector(stream: MediaStream): Promise<LiveDetect
   const elapsedSec = () => ((stoppedAt ?? performance.now()) - startedAt) / 1000;
 
   const audioTap = audioTracks.length
-    ? await startAudioTap(audioTracks, hopSec, (hop, db) => {
+    ? await startAudioTap(audioTracks, hopSec, startedAt, (hop, db) => {
         audioEnvelope.set(hop, db);
         latestDb = db;
       })
     : null;
-
-  // The clock starts once the worklet is live so hop 0 lines up with t = 0.
-  startedAt = performance.now();
 
   let sampler: IdleDiffSampler | null = null;
   if (videoTrack) {
@@ -99,23 +109,35 @@ export async function startLiveDetector(stream: MediaStream): Promise<LiveDetect
     },
     snapshot(rules, disabledCutIds = []) {
       const now = elapsedSec();
-      const detected = detectSilence(audioEnvelope.view(), motionEnvelope.view(), rules, {
-        hopSec,
-        hasAudio,
-      });
       const open: DetectedSpan[] =
         manualOpenAt !== null && now > manualOpenAt
           ? [{ start: manualOpenAt, end: now, reason: "manual" }]
           : [];
+      const cutList = analyzeSession(
+        {
+          audioEnvelope: audioEnvelope.view(),
+          motionEnvelope: motionEnvelope.view(),
+          hopSec,
+          hasAudio,
+          rawDurationSec: now,
+        },
+        { rules, manualCuts: [...edits, ...open], disabledCutIds },
+      );
       return {
         elapsedSec: now,
-        cutList: mergeCuts([...detected, ...edits, ...open], now, disabledCutIds),
+        cutList,
         levelDb: latestDb,
         diffPct: latestDiff,
         manualOpenAt,
         hasAudio,
         hasVideo,
       };
+    },
+    envelopes() {
+      return { audio: audioEnvelope.view().slice(), motion: motionEnvelope.view().slice() };
+    },
+    edits() {
+      return edits.map((span) => ({ ...span }));
     },
     stop() {
       if (stoppedAt !== null) return;
@@ -138,6 +160,7 @@ interface AudioTap {
 async function startAudioTap(
   tracks: MediaStreamTrack[],
   hopSec: number,
+  origin: number,
   onHop: (hop: number, db: number) => void,
 ): Promise<AudioTap | null> {
   const audio = new AudioContext();
@@ -174,8 +197,10 @@ async function startAudioTap(
       channelCountMode: "max",
       processorOptions: { hopSec },
     });
+    // The worklet counts hops from its own start; shift them onto the media clock.
+    const hopOffset = Math.max(0, Math.round((performance.now() - origin) / 1000 / hopSec));
     node.port.onmessage = (event: MessageEvent<{ hop: number; db: number }>) => {
-      onHop(event.data.hop, event.data.db);
+      onHop(event.data.hop + hopOffset, event.data.db);
     };
     for (const source of sources) source.connect(node);
     node.connect(sink);
@@ -189,7 +214,7 @@ async function startAudioTap(
       },
     };
   } catch {
-    return startAnalyserFallback(audio, sources, sink, hopSec, onHop, close);
+    return startAnalyserFallback(audio, sources, sink, hopSec, origin, onHop, close);
   }
 }
 
@@ -199,6 +224,7 @@ function startAnalyserFallback(
   sources: MediaStreamAudioSourceNode[],
   sink: GainNode,
   hopSec: number,
+  origin: number,
   onHop: (hop: number, db: number) => void,
   close: () => void,
 ): AudioTap {
@@ -207,15 +233,13 @@ function startAnalyserFallback(
   for (const source of sources) source.connect(analyser);
   analyser.connect(sink);
   const samples = new Float32Array(analyser.fftSize);
-  const startedAt = performance.now();
-
   const timer = window.setInterval(() => {
     analyser.getFloatTimeDomainData(samples);
     let sum = 0;
     for (const value of samples) sum += value * value;
     const meanSquare = sum / samples.length;
     const db = meanSquare > 1e-12 ? Math.max(-120, 10 * Math.log10(meanSquare)) : -120;
-    onHop(Math.floor((performance.now() - startedAt) / 1000 / hopSec), db);
+    onHop(Math.floor((performance.now() - origin) / 1000 / hopSec), db);
   }, hopSec * 1000);
 
   return {

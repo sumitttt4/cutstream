@@ -1,0 +1,355 @@
+import {
+  ALL_FORMATS,
+  AudioBufferSink,
+  AudioBufferSource,
+  BlobSource,
+  BufferTarget,
+  Input,
+  Mp4OutputFormat,
+  Output,
+  QUALITY_HIGH,
+  VideoSampleSink,
+  VideoSampleSource,
+  WebMOutputFormat,
+  getFirstEncodableAudioCodec,
+  getFirstEncodableVideoCodec,
+  type AudioCodec,
+  type VideoCodec,
+} from "mediabunny";
+import type { KeptSpan } from "@/lib/types";
+
+export interface ExportRequest {
+  media: Blob;
+  kept: readonly KeptSpan[];
+  onProgress: (fraction: number) => void;
+  signal: AbortSignal;
+}
+
+export interface ExportedVideo {
+  blob: Blob;
+  extension: "mp4" | "webm";
+  durationSec: number;
+  path: "webcodecs" | "mediarecorder";
+}
+
+export class ExportCancelled extends Error {
+  constructor() {
+    super("Export cancelled.");
+    this.name = "ExportCancelled";
+  }
+}
+
+/**
+ * Renders only the kept spans into a new file. Primary path: mediabunny decodes
+ * the raw take with WebCodecs and re-encodes each kept span back to back (MP4
+ * when an MP4 codec pair is encodable, otherwise WebM). Fallback: real-time
+ * canvas + MediaRecorder stitching. The raw take is never modified.
+ */
+export async function exportTrimmed(request: ExportRequest): Promise<ExportedVideo> {
+  if (request.kept.length === 0) throw new Error("Nothing is kept, so there is nothing to export.");
+  if (typeof VideoEncoder !== "undefined" && typeof VideoDecoder !== "undefined") {
+    try {
+      return await exportWithWebCodecs(request);
+    } catch (error) {
+      if (error instanceof ExportCancelled || request.signal.aborted) throw new ExportCancelled();
+      console.warn("WebCodecs export failed; falling back to MediaRecorder.", error);
+    }
+  }
+  return exportWithMediaRecorder(request);
+}
+
+async function exportWithWebCodecs({ media, kept, onProgress, signal }: ExportRequest): Promise<ExportedVideo> {
+  const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(media) });
+  try {
+    const videoTrack = await input.getPrimaryVideoTrack();
+    if (!videoTrack || !(await videoTrack.canDecode())) throw new Error("Cannot decode the recorded video.");
+    const audioTrack = await input.getPrimaryAudioTrack();
+    const decodableAudio = audioTrack && (await audioTrack.canDecode()) ? audioTrack : null;
+
+    const width = await videoTrack.getCodedWidth();
+    const height = await videoTrack.getCodedHeight();
+    const channels = decodableAudio ? await decodableAudio.getNumberOfChannels() : 0;
+    const sampleRate = decodableAudio ? await decodableAudio.getSampleRate() : 0;
+
+    const plan = await chooseContainer(width, height, channels, sampleRate);
+    if (!plan) throw new Error("No encodable codec pair.");
+
+    const output = new Output({ format: plan.format, target: new BufferTarget() });
+    const videoSource = new VideoSampleSource({
+      codec: plan.videoCodec,
+      bitrate: QUALITY_HIGH,
+      keyFrameInterval: 2,
+    });
+    output.addVideoTrack(videoSource, { frameRate: 30 });
+
+    let audioSource: AudioBufferSource | null = null;
+    if (decodableAudio && plan.audioCodec) {
+      audioSource = new AudioBufferSource({ codec: plan.audioCodec, bitrate: QUALITY_HIGH });
+      output.addAudioTrack(audioSource);
+    }
+
+    const onAbort = () => void output.cancel();
+    signal.addEventListener("abort", onAbort, { once: true });
+
+    try {
+      await output.start();
+      const total = kept.reduce((sum, span) => sum + (span.end - span.start), 0);
+      const videoSink = new VideoSampleSink(videoTrack);
+      const audioSink = decodableAudio ? new AudioBufferSink(decodableAudio) : null;
+      let cursor = 0;
+      let videoDone = 0;
+      let audioDone = 0;
+      const report = () => {
+        const fraction = audioSink ? (videoDone + audioDone) / (2 * total) : videoDone / total;
+        onProgress(Math.min(0.99, fraction));
+      };
+
+      for (const span of kept) {
+        const offset = cursor;
+        await Promise.all([
+          copyVideo(videoSink, videoSource, span, offset, signal, (done) => {
+            videoDone = offset + done;
+            report();
+          }),
+          audioSink && audioSource
+            ? copyAudio(audioSink, audioSource, span, sampleRate, channels, signal, (done) => {
+                audioDone = offset + done;
+                report();
+              })
+            : Promise.resolve(),
+        ]);
+        cursor += span.end - span.start;
+      }
+
+      if (signal.aborted) throw new ExportCancelled();
+      await output.finalize();
+      const buffer = output.target.buffer;
+      if (!buffer) throw new Error("The export produced no data.");
+      onProgress(1);
+      return {
+        blob: new Blob([buffer], { type: await output.getMimeType() }),
+        extension: plan.extension,
+        durationSec: cursor,
+        path: "webcodecs",
+      };
+    } catch (error) {
+      if (output.state !== "canceled" && output.state !== "finalized") await output.cancel().catch(() => undefined);
+      if (signal.aborted) throw new ExportCancelled();
+      throw error;
+    } finally {
+      signal.removeEventListener("abort", onAbort);
+    }
+  } finally {
+    input.dispose();
+  }
+}
+
+interface ContainerPlan {
+  format: Mp4OutputFormat | WebMOutputFormat;
+  extension: "mp4" | "webm";
+  videoCodec: VideoCodec;
+  audioCodec: AudioCodec | null;
+}
+
+async function chooseContainer(
+  width: number,
+  height: number,
+  numberOfChannels: number,
+  sampleRate: number,
+): Promise<ContainerPlan | null> {
+  const audioOptions = numberOfChannels > 0 ? { numberOfChannels, sampleRate } : null;
+  const candidates: Array<{ make: () => Mp4OutputFormat | WebMOutputFormat; extension: "mp4" | "webm"; video: VideoCodec[]; audio: AudioCodec[] }> = [
+    { make: () => new Mp4OutputFormat({ fastStart: "in-memory" }), extension: "mp4", video: ["avc", "vp9", "av1", "hevc"], audio: ["aac", "opus"] },
+    { make: () => new WebMOutputFormat(), extension: "webm", video: ["vp9", "vp8", "av1"], audio: ["opus", "vorbis"] },
+  ];
+
+  for (const candidate of candidates) {
+    const videoCodec = await getFirstEncodableVideoCodec(candidate.video, { width, height });
+    if (!videoCodec) continue;
+    const audioCodec = audioOptions ? await getFirstEncodableAudioCodec(candidate.audio, audioOptions) : null;
+    if (audioOptions && !audioCodec) continue;
+    return { format: candidate.make(), extension: candidate.extension, videoCodec, audioCodec };
+  }
+  return null;
+}
+
+async function copyVideo(
+  sink: VideoSampleSink,
+  source: VideoSampleSource,
+  span: KeptSpan,
+  offset: number,
+  signal: AbortSignal,
+  progress: (seconds: number) => void,
+): Promise<void> {
+  const length = span.end - span.start;
+  for await (const sample of sink.samples(span.start, span.end)) {
+    try {
+      if (signal.aborted) throw new ExportCancelled();
+      const local = Math.max(0, sample.timestamp - span.start);
+      if (local >= length) continue;
+      const until = Math.min(length, sample.timestamp + sample.duration - span.start);
+      sample.setTimestamp(offset + local);
+      sample.setDuration(Math.max(1 / 240, until - local));
+      await source.add(sample);
+      progress(until);
+    } finally {
+      sample.close();
+    }
+  }
+  progress(length);
+}
+
+/**
+ * Copies audio for one span, trimmed to the exact sample, then pads with silence
+ * if the source ran short so every seam stays in sync with video.
+ */
+async function copyAudio(
+  sink: AudioBufferSink,
+  source: AudioBufferSource,
+  span: KeptSpan,
+  sampleRate: number,
+  channels: number,
+  signal: AbortSignal,
+  progress: (seconds: number) => void,
+): Promise<void> {
+  const expected = Math.round((span.end - span.start) * sampleRate);
+  let written = 0;
+  for await (const { buffer, timestamp } of sink.buffers(span.start, span.end)) {
+    if (signal.aborted) throw new ExportCancelled();
+    const rate = buffer.sampleRate;
+    const from = Math.max(0, Math.round((span.start - timestamp) * rate));
+    const to = Math.min(buffer.length, Math.round((span.end - timestamp) * rate), from + (expected - written));
+    if (to <= from) continue;
+    await source.add(sliceBuffer(buffer, from, to));
+    written += to - from;
+    progress(written / sampleRate);
+  }
+  if (written < expected && channels > 0) {
+    await source.add(new AudioBuffer({ length: expected - written, numberOfChannels: channels, sampleRate }));
+  }
+  progress(span.end - span.start);
+}
+
+function sliceBuffer(buffer: AudioBuffer, from: number, to: number): AudioBuffer {
+  const slice = new AudioBuffer({
+    length: to - from,
+    numberOfChannels: buffer.numberOfChannels,
+    sampleRate: buffer.sampleRate,
+  });
+  for (let channel = 0; channel < buffer.numberOfChannels; channel += 1) {
+    slice.copyToChannel(buffer.getChannelData(channel).subarray(from, to), channel);
+  }
+  return slice;
+}
+
+/**
+ * Fallback for browsers without WebCodecs encoding: plays each kept span in real
+ * time onto a canvas and records it, pausing the recorder across seeks.
+ */
+async function exportWithMediaRecorder({ media, kept, onProgress, signal }: ExportRequest): Promise<ExportedVideo> {
+  if (typeof MediaRecorder === "undefined") throw new Error("This browser cannot export video.");
+  const url = URL.createObjectURL(media);
+  const video = document.createElement("video");
+  video.src = url;
+  video.playsInline = true;
+  video.preload = "auto";
+  await waitFor(video, "loadeddata", signal);
+
+  const canvas = document.createElement("canvas");
+  canvas.width = video.videoWidth || 1280;
+  canvas.height = video.videoHeight || 720;
+  const ctx = canvas.getContext("2d", { alpha: false });
+  if (!ctx) throw new Error("Could not create the export canvas.");
+
+  const audio = new AudioContext();
+  const destination = audio.createMediaStreamDestination();
+  audio.createMediaElementSource(video).connect(destination);
+  const stream = new MediaStream([
+    ...canvas.captureStream(30).getVideoTracks(),
+    ...destination.stream.getAudioTracks(),
+  ]);
+  const mimeType = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"].find((type) =>
+    MediaRecorder.isTypeSupported(type),
+  );
+  const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 6_000_000 });
+  const chunks: Blob[] = [];
+  recorder.addEventListener("dataavailable", (event) => {
+    if (event.data.size) chunks.push(event.data);
+  });
+
+  let drawing = true;
+  const draw = () => {
+    if (!drawing) return;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    requestAnimationFrame(draw);
+  };
+
+  const total = kept.reduce((sum, span) => sum + (span.end - span.start), 0);
+  let done = 0;
+  try {
+    await audio.resume();
+    draw();
+    for (const [index, span] of kept.entries()) {
+      video.currentTime = span.start;
+      await waitFor(video, "seeked", signal);
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      if (index === 0) recorder.start(1000);
+      else recorder.resume();
+      await video.play();
+      await new Promise<void>((resolve, reject) => {
+        const tick = () => {
+          if (signal.aborted) return reject(new ExportCancelled());
+          onProgress(Math.min(0.99, (done + Math.max(0, video.currentTime - span.start)) / total));
+          if (video.currentTime >= span.end || video.ended) return resolve();
+          requestAnimationFrame(tick);
+        };
+        tick();
+      });
+      video.pause();
+      recorder.pause();
+      done += span.end - span.start;
+    }
+    const stopped = new Promise((resolve) => recorder.addEventListener("stop", resolve, { once: true }));
+    recorder.stop();
+    await stopped;
+    onProgress(1);
+    return { blob: new Blob(chunks, { type: "video/webm" }), extension: "webm", durationSec: total, path: "mediarecorder" };
+  } catch (error) {
+    if (recorder.state !== "inactive") recorder.stop();
+    throw signal.aborted ? new ExportCancelled() : error;
+  } finally {
+    drawing = false;
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+    URL.revokeObjectURL(url);
+    for (const track of stream.getTracks()) track.stop();
+    void audio.close();
+  }
+}
+
+function waitFor(target: HTMLMediaElement, event: string, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(new ExportCancelled());
+    const onAbort = () => {
+      cleanup();
+      reject(new ExportCancelled());
+    };
+    const onError = () => {
+      cleanup();
+      reject(new Error("The recording could not be read for export."));
+    };
+    const onEvent = () => {
+      cleanup();
+      resolve();
+    };
+    const cleanup = () => {
+      target.removeEventListener(event, onEvent);
+      target.removeEventListener("error", onError);
+      signal.removeEventListener("abort", onAbort);
+    };
+    target.addEventListener(event, onEvent, { once: true });
+    target.addEventListener("error", onError, { once: true });
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}

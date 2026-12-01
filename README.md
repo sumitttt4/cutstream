@@ -1,8 +1,12 @@
 # CutStream
 
-Browser-native screen recorder. Phase 1 captures the screen and microphone, or a one-click live demo, into a studio preview. Phase 2 detects silence and frozen screens live and builds a non-destructive Cut-List while you record.
+Browser-native screen recorder that cuts dead air while you record. Stop opens a pre-trimmed timeline.
 
-While recording: **X** cuts the last 5 s (retake), **M** starts/ends a manual cut, **Esc** stops. The bar under the preview shows live dBFS and frame-diff meters, Raw / Final / Saved time, and the cut strip.
+- **Capture:** screen + mic (or a one-click Live Demo) recorded untouched with MediaRecorder, chunked every second to the Origin Private File System, so a crashed or reloaded tab can recover the take.
+- **Live detection:** AudioWorklet loudness envelope (80 Hz high-pass, 50 ms RMS dBFS) and a 64×36 frame-diff sampler feed a pure hysteresis gate. Silent stretches become `silence` or `idle` (frozen screen) cuts in a non-destructive Cut-List.
+- **Recording hotkeys:** **X** cuts the last 5 s, **M** starts/ends a manual cut, **Esc** stops.
+- **Review:** skip-cut playback (Auto-Cut vs Raw), waveform timeline (click the top band to restore/re-cut, drag to scrub), live rule sliders that re-cut from the saved envelopes, cut list, and undo/redo. **Space** play, **S** cut here (press twice), **←/→** seek, **Ctrl/⌘ Z** undo, **Shift Ctrl/⌘ Z** redo.
+- **Export:** WebCodecs + mediabunny renders only the kept spans to MP4 (WebM when MP4 codecs are not encodable), with a real-time MediaRecorder fallback. EDL (`cutstream.edl.v1` JSON) download/copy, and the raw take.
 
 ## Run
 

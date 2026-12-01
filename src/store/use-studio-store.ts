@@ -1,14 +1,55 @@
 "use client";
 
 import { create } from "zustand";
+import { analyzeSession, type EditState } from "@/lib/detectors/analyze";
+import type { CutList } from "@/lib/detectors/cut-merger";
 import type { LiveSnapshot } from "@/lib/detectors/live-detector";
-import { DEFAULT_RULES, type CaptureSource, type DetectorRules, type StudioPhase } from "@/lib/types";
+import {
+  DEFAULT_RULES,
+  type CaptureSource,
+  type CutReason,
+  type DetectedSpan,
+  type DetectorRules,
+  type SessionData,
+  type StudioPhase,
+} from "@/lib/types";
 
 interface BeginSessionInput {
   source: CaptureSource;
   stream: MediaStream;
   warning: string | null;
 }
+
+export interface ReviewSession extends SessionData {
+  mediaUrl: string;
+  recovered: boolean;
+}
+
+export type PlaybackMode = "auto" | "raw";
+
+export interface SkipFlash {
+  reason: CutReason;
+  seconds: number;
+  key: number;
+}
+
+export interface ExportResult {
+  url: string;
+  fileName: string;
+  sizeBytes: number;
+  durationSec: number;
+  path: "webcodecs" | "mediarecorder";
+}
+
+export interface ExportState {
+  status: "idle" | "running" | "done" | "error";
+  progress: number;
+  message: string | null;
+  result: ExportResult | null;
+}
+
+const HISTORY_LIMIT = 100;
+const IDLE_EXPORT: ExportState = { status: "idle", progress: 0, message: null, result: null };
 
 interface StudioState {
   phase: StudioPhase;
@@ -19,44 +60,274 @@ interface StudioState {
   error: string | null;
   notice: string | null;
   rules: DetectorRules;
-  /** Latest live Cut-List; kept after Stop as the last take's summary. */
+  /** Latest live Cut-List while recording. */
   live: LiveSnapshot | null;
+
+  review: ReviewSession | null;
+  manualCuts: DetectedSpan[];
+  disabledCutIds: string[];
+  cutList: CutList | null;
+  past: EditState[];
+  future: EditState[];
+
+  mode: PlaybackMode;
+  currentTime: number;
+  playing: boolean;
+  markIn: number | null;
+  skipFlash: SkipFlash | null;
+  exportState: ExportState;
+
   begin: (input: BeginSessionInput) => void;
   end: () => void;
   setError: (error: string | null) => void;
   setNotice: (notice: string | null) => void;
   setLive: (live: LiveSnapshot | null) => void;
+
+  openReview: (data: SessionData, recovered: boolean) => void;
+  closeReview: () => void;
+  /** Records the current edit state for undo. Repeated identical checkpoints collapse. */
+  checkpoint: () => void;
+  setRules: (patch: Partial<DetectorRules>) => void;
+  toggleCut: (id: string) => void;
+  setAllCuts: (active: boolean) => void;
+  addManualCut: (start: number, end: number) => void;
+  undo: () => void;
+  redo: () => void;
+
+  setMode: (mode: PlaybackMode) => void;
+  setCurrentTime: (time: number) => void;
+  setPlaying: (playing: boolean) => void;
+  setMarkIn: (time: number | null) => void;
+  flashSkip: (reason: CutReason, seconds: number) => void;
+  setExportState: (patch: Partial<ExportState>) => void;
 }
 
-export const useStudioStore = create<StudioState>((set) => ({
-  phase: "idle",
-  source: null,
-  stream: null,
-  startedAt: null,
-  warning: null,
-  error: null,
-  notice: null,
-  rules: DEFAULT_RULES,
-  live: null,
-  begin: ({ source, stream, warning }) =>
-    set({
-      phase: "recording",
-      source,
-      stream,
-      startedAt: Date.now(),
-      warning,
-      error: null,
-      live: null,
-    }),
-  end: () =>
-    set({
-      phase: "idle",
-      source: null,
-      stream: null,
-      startedAt: null,
-      warning: null,
-    }),
-  setError: (error) => set({ error }),
-  setNotice: (notice) => set({ notice }),
-  setLive: (live) => set({ live }),
-}));
+export const useStudioStore = create<StudioState>((set, get) => {
+  const editState = (): EditState => {
+    const state = get();
+    return {
+      rules: state.rules,
+      manualCuts: state.manualCuts,
+      disabledCutIds: state.disabledCutIds,
+    };
+  };
+
+  const recompute = (edit: EditState): CutList | null => {
+    const review = get().review;
+    if (!review) return null;
+    return analyzeSession(
+      {
+        audioEnvelope: review.audioEnvelope,
+        motionEnvelope: review.motionEnvelope,
+        hopSec: review.manifest.hopSec,
+        hasAudio: review.manifest.hasAudio,
+        rawDurationSec: review.manifest.rawDurationSec,
+      },
+      edit,
+    );
+  };
+
+  /** Applies an edit, optionally recording the previous state for undo. */
+  const applyEdit = (next: EditState, record: boolean) => {
+    const previous = editState();
+    set((state) => ({
+      ...next,
+      cutList: recompute(next),
+      past: record ? pushHistory(state.past, previous) : state.past,
+      future: record ? [] : state.future,
+    }));
+  };
+
+  return {
+    phase: "idle",
+    source: null,
+    stream: null,
+    startedAt: null,
+    warning: null,
+    error: null,
+    notice: null,
+    rules: DEFAULT_RULES,
+    live: null,
+
+    review: null,
+    manualCuts: [],
+    disabledCutIds: [],
+    cutList: null,
+    past: [],
+    future: [],
+
+    mode: "auto",
+    currentTime: 0,
+    playing: false,
+    markIn: null,
+    skipFlash: null,
+    exportState: IDLE_EXPORT,
+
+    begin: ({ source, stream, warning }) => {
+      releaseReview(get().review);
+      set({
+        phase: "recording",
+        source,
+        stream,
+        startedAt: Date.now(),
+        warning,
+        error: null,
+        live: null,
+        review: null,
+        cutList: null,
+        manualCuts: [],
+        disabledCutIds: [],
+        past: [],
+        future: [],
+        exportState: IDLE_EXPORT,
+      });
+    },
+    end: () =>
+      set({
+        phase: "idle",
+        source: null,
+        stream: null,
+        startedAt: null,
+        warning: null,
+      }),
+    setError: (error) => set({ error }),
+    setNotice: (notice) => set({ notice }),
+    setLive: (live) => set({ live }),
+
+    openReview: (data, recovered) => {
+      releaseReview(get().review);
+      const review: ReviewSession = {
+        ...data,
+        mediaUrl: URL.createObjectURL(data.media),
+        recovered,
+      };
+      const edit: EditState = {
+        rules: { ...DEFAULT_RULES, ...data.manifest.rules },
+        manualCuts: data.manifest.manualCuts,
+        disabledCutIds: data.manifest.disabledCutIds,
+      };
+      set({
+        phase: "review",
+        source: null,
+        stream: null,
+        startedAt: null,
+        warning: null,
+        live: null,
+        review,
+        ...edit,
+        past: [],
+        future: [],
+        mode: "auto",
+        currentTime: 0,
+        playing: false,
+        markIn: null,
+        skipFlash: null,
+        exportState: IDLE_EXPORT,
+      });
+      set({ cutList: recompute(edit) });
+    },
+    closeReview: () => {
+      releaseReview(get().review);
+      set({
+        phase: "idle",
+        review: null,
+        cutList: null,
+        manualCuts: [],
+        disabledCutIds: [],
+        past: [],
+        future: [],
+        playing: false,
+        currentTime: 0,
+        markIn: null,
+        exportState: IDLE_EXPORT,
+      });
+    },
+    checkpoint: () => {
+      const current = editState();
+      set((state) => ({ past: pushHistory(state.past, current), future: [] }));
+    },
+    setRules: (patch) => applyEdit({ ...editState(), rules: { ...get().rules, ...patch } }, false),
+    toggleCut: (id) => {
+      const disabled = new Set(get().disabledCutIds);
+      if (disabled.has(id)) disabled.delete(id);
+      else disabled.add(id);
+      applyEdit({ ...editState(), disabledCutIds: [...disabled] }, true);
+    },
+    setAllCuts: (active) => {
+      const ids = get().cutList?.cuts.map((cut) => cut.id) ?? [];
+      applyEdit({ ...editState(), disabledCutIds: active ? [] : ids }, true);
+    },
+    addManualCut: (start, end) => {
+      const from = Math.max(0, Math.min(start, end));
+      const to = Math.max(start, end);
+      if (to - from < 0.05) return;
+      applyEdit(
+        { ...editState(), manualCuts: [...get().manualCuts, { start: from, end: to, reason: "manual" }] },
+        true,
+      );
+    },
+    undo: () => {
+      const { past, future } = get();
+      const previous = past[past.length - 1];
+      if (!previous) return;
+      const current = editState();
+      set({
+        ...previous,
+        cutList: recompute(previous),
+        past: past.slice(0, -1),
+        future: [current, ...future].slice(0, HISTORY_LIMIT),
+      });
+    },
+    redo: () => {
+      const { past, future } = get();
+      const next = future[0];
+      if (!next) return;
+      const current = editState();
+      set({
+        ...next,
+        cutList: recompute(next),
+        past: pushHistory(past, current),
+        future: future.slice(1),
+      });
+    },
+
+    setMode: (mode) => set({ mode }),
+    setCurrentTime: (currentTime) => set({ currentTime }),
+    setPlaying: (playing) => set({ playing }),
+    setMarkIn: (markIn) => set({ markIn }),
+    flashSkip: (reason, seconds) =>
+      set((state) => ({ skipFlash: { reason, seconds, key: (state.skipFlash?.key ?? 0) + 1 } })),
+    setExportState: (patch) =>
+      set((state) => {
+        const next = { ...state.exportState, ...patch };
+        if (state.exportState.result && state.exportState.result !== next.result) {
+          URL.revokeObjectURL(state.exportState.result.url);
+        }
+        return {
+          exportState: next,
+          phase:
+            next.status === "running"
+              ? "exporting"
+              : state.phase === "exporting"
+                ? "review"
+                : state.phase,
+        };
+      }),
+  };
+});
+
+function pushHistory(past: EditState[], entry: EditState): EditState[] {
+  const last = past[past.length - 1];
+  if (last && sameEdit(last, entry)) return past;
+  return [...past, entry].slice(-HISTORY_LIMIT);
+}
+
+function sameEdit(a: EditState, b: EditState): boolean {
+  return (
+    a.rules === b.rules && a.manualCuts === b.manualCuts && a.disabledCutIds === b.disabledCutIds
+  );
+}
+
+function releaseReview(review: ReviewSession | null): void {
+  if (review) URL.revokeObjectURL(review.mediaUrl);
+}

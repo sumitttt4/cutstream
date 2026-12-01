@@ -13,6 +13,7 @@ export function VideoStage({
   startedAt,
   warning,
   playbackBlocked,
+  finishing,
   onResume,
 }: {
   videoRef: RefObject<HTMLVideoElement | null>;
@@ -21,6 +22,7 @@ export function VideoStage({
   startedAt: number | null;
   warning: string | null;
   playbackBlocked: boolean;
+  finishing: boolean;
   onResume: () => void;
 }) {
   const level = useAudioLevel(stream);
@@ -50,11 +52,18 @@ export function VideoStage({
             playsInline
             muted={source !== "demo"}
           />
-          {stream ? null : (
+          {finishing ? (
+            <div className="absolute inset-0 flex items-center justify-center bg-canvas">
+              <p className="font-mono text-sm text-muted" role="status">
+                Finishing take…
+              </p>
+            </div>
+          ) : null}
+          {stream || finishing ? null : (
             <div className="absolute inset-0 flex flex-col justify-end bg-canvas p-6 sm:p-8">
               <p className="max-w-md text-sm leading-6 text-muted">
-                Record the screen, or run the live demo. The demo plays a coding session with
-                voice, pauses, and a frozen screen, without a share prompt.
+                Record the screen, or run the live demo. Silence and frozen screens are cut
+                while you record; Stop opens a pre-trimmed timeline.
               </p>
             </div>
           )}
