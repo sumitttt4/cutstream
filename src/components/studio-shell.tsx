@@ -9,10 +9,7 @@ import { VideoStage } from "@/components/video-stage";
 import { startDemoSimulator } from "@/lib/capture/demo-simulator";
 import { captureErrorMessage } from "@/lib/capture/errors";
 import { startRecordingSession, type RecordingSession } from "@/lib/capture/recording-session";
-import {
-  getCaptureResourceSnapshot,
-  subscribeCaptureResources,
-} from "@/lib/capture/resources";
+import { getCaptureResourceSnapshot, subscribeCaptureResources } from "@/lib/capture/resources";
 import { startScreenCapture } from "@/lib/capture/screen-capture";
 import { deleteSession, listSessions, loadSession } from "@/lib/storage/opfs-store";
 import type { ActiveCapture, SessionManifest } from "@/lib/types";
@@ -46,16 +43,13 @@ export function StudioShell() {
   const [playbackBlocked, setPlaybackBlocked] = useState(false);
   const [recoverable, setRecoverable] = useState<SessionManifest | null>(null);
   const [recovering, setRecovering] = useState(false);
+  const debug = useSyncExternalStore(subscribeIsolation, readDebug, readDebugDuringRender);
   const resources = useSyncExternalStore(
     subscribeCaptureResources,
     getCaptureResourceSnapshot,
     getCaptureResourceSnapshot,
   );
-  const isolated = useSyncExternalStore(
-    subscribeIsolation,
-    readIsolation,
-    readIsolationDuringRender,
-  );
+  const isolated = useSyncExternalStore(subscribeIsolation, readIsolation, readIsolationDuringRender);
 
   const clearPreview = useCallback(() => {
     const video = videoRef.current;
@@ -339,33 +333,44 @@ export function StudioShell() {
           onDismiss={() => setRecoverable(null)}
         />
       ) : null}
-      {reviewing ? (
-        <ReviewWorkspace />
-      ) : (
-        <>
-          <VideoStage
-            videoRef={videoRef}
-            stream={stream}
-            source={source}
-            startedAt={startedAt}
-            warning={warning}
-            playbackBlocked={playbackBlocked}
-            finishing={finishing}
-            onResume={resume}
-          />
-          {phase === "recording" ? (
-            <LiveControlBar live={live} onRetake={retake} onManual={toggleManual} />
-          ) : null}
-        </>
-      )}
-      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline px-4 py-2.5 font-num text-xs tabular-nums text-muted sm:px-6">
-        <p>
-          {resources.liveTracks} live tracks · {resources.audioContexts} audio contexts
-        </p>
-        <p>{isolated}</p>
-      </footer>
+      <main className="flex min-h-0 flex-1 flex-col">
+        {reviewing ? (
+          <ReviewWorkspace />
+        ) : (
+          <>
+            <VideoStage
+              videoRef={videoRef}
+              stream={stream}
+              source={source}
+              startedAt={startedAt}
+              warning={warning}
+              playbackBlocked={playbackBlocked}
+              finishing={finishing}
+              onResume={resume}
+              onRecord={record}
+              onDemo={demo}
+              busy={busy}
+            />
+            {phase === "recording" ? (
+              <LiveControlBar live={live} onRetake={retake} onManual={toggleManual} />
+            ) : null}
+          </>
+        )}
+      </main>
+      {/* Developer diagnostics (open the studio with ?debug to see them). */}
+      {debug ? (
+        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline px-4 py-2.5 font-num text-xs tabular-nums text-muted sm:px-6">
+          <p>
+            {resources.liveTracks} live tracks, {resources.audioContexts} audio contexts
+          </p>
+          <p>{isolated}</p>
+        </footer>
+      ) : null}
       {toast ? (
-        <div key={toast.message} className="pointer-events-none absolute inset-x-0 bottom-14 z-20 flex justify-center px-4">
+        <div
+          key={toast.message}
+          className="pointer-events-none absolute inset-x-0 bottom-14 z-20 flex justify-center px-4"
+        >
           <div
             className={`studio-enter pointer-events-auto flex max-w-md items-center gap-3 rounded-panel border bg-raised py-2 pl-3.5 pr-2 text-sm shadow-[0_12px_32px_rgba(0,0,0,0.55)] ${toast.tone === "error" ? "border-rec/40" : "border-control-line"}`}
             role={toast.tone === "error" ? "alert" : "status"}
@@ -396,6 +401,14 @@ function subscribeIsolation() {
 
 function readIsolation() {
   return window.crossOriginIsolated ? "Cross-origin isolated" : "Isolation missing";
+}
+
+function readDebug() {
+  return new URLSearchParams(window.location.search).has("debug");
+}
+
+function readDebugDuringRender() {
+  return false;
 }
 
 function readIsolationDuringRender() {

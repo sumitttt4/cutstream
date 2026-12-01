@@ -63,7 +63,12 @@ export function HeaderBar({
             Stop
           </button>
         ) : null}
-        <button type="button" className="studio-button studio-button-primary" onClick={onRecord} disabled={locked}>
+        <button
+          type="button"
+          className={`studio-button ${reviewing ? "studio-button-secondary" : "studio-button-primary"}`}
+          onClick={onRecord}
+          disabled={locked}
+        >
           {busy ? "Waiting for screen" : "Record"}
         </button>
         <button type="button" className="studio-button studio-button-secondary" onClick={onDemo} disabled={locked}>

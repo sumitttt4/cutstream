@@ -167,7 +167,7 @@ export function LandingPage() {
 
 function Logo() {
   return (
-    <Link href="/" className="flex items-center gap-2.5" aria-label="CutStream home">
+    <Link href="/" className="-my-1 flex items-center gap-2.5 py-1" aria-label="CutStream home">
       <span className="h-3 w-3 rounded-[4px] bg-accent shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]" aria-hidden />
       <span className="text-[15px] font-bold tracking-[-0.02em]">CutStream</span>
     </Link>
@@ -179,24 +179,21 @@ function Nav() {
     <header className="sticky top-0 z-40 border-b border-hairline bg-canvas/80 backdrop-blur-md">
       <div className="landing-frame flex h-16 items-center justify-between gap-4 px-4 sm:px-6">
         <Logo />
-        <nav aria-label="Main" className="hidden items-center gap-7 text-sm text-muted md:flex">
-          <a className="studio-link" href="#features">
+        <nav aria-label="Main" className="hidden items-center gap-3 text-sm text-muted md:flex">
+          <a className="studio-link px-2 py-2.5" href="#features">
             Features
           </a>
-          <a className="studio-link" href="#how">
+          <a className="studio-link px-2 py-2.5" href="#how">
             How it works
           </a>
-          <Link className="studio-link" href="/pricing">
+          <Link className="studio-link px-2 py-2.5" href="/pricing">
             Pricing
           </Link>
-          <a className="studio-link" href="#faq">
+          <a className="studio-link px-2 py-2.5" href="#faq">
             FAQ
           </a>
         </nav>
         <div className="flex items-center gap-2">
-          <Link href="/pricing" className="studio-button studio-button-secondary hidden sm:inline-flex">
-            Pricing
-          </Link>
           <Link href="/studio" className="studio-button studio-button-primary">
             Open studio
             <ArrowRight size={15} aria-hidden />
@@ -364,7 +361,7 @@ function Features() {
                   </li>
                 ))}
               </ul>
-              <Link href="/studio" className="studio-link shrink-0 text-xs font-semibold">
+              <Link href="/studio" className="studio-link -my-1.5 shrink-0 px-1 py-1.5 text-xs font-semibold">
                 Try it
               </Link>
             </div>
@@ -548,11 +545,11 @@ function FooterColumn({ title, links }: { title: string; links: Array<{ label: s
       <p className="landing-label">{title}</p>
       {links.map((link) =>
         link.href.startsWith("#") ? (
-          <a key={link.label} href={link.href} className="studio-link text-sm">
+          <a key={link.label} href={link.href} className="studio-link -my-1 py-1 text-sm">
             {link.label}
           </a>
         ) : (
-          <Link key={link.label} href={link.href} className="studio-link text-sm">
+          <Link key={link.label} href={link.href} className="studio-link -my-1 py-1 text-sm">
             {link.label}
           </Link>
         ),
