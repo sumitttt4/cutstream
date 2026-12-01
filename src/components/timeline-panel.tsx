@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentType, CSSProperties } from "react";
+import { MIN_CUT_SEC } from "@/lib/detectors/cut-merger";
 import { formatElapsed } from "@/lib/format-elapsed";
 import { loadFilmstrip, releaseFilmstrip, type Filmstrip } from "@/lib/timeline/filmstrip";
 import { buildPeakPyramid } from "@/lib/timeline/peaks";
@@ -23,6 +24,7 @@ import {
   followTarget,
   frameRange,
   panBy,
+  pxPerSec,
   spanForFraction,
   stepView,
   timeToX,
@@ -39,7 +41,9 @@ import {
   drawMinimap,
   drawTimelineOverlay,
   drawTimelineStatic,
+  hitEdge,
   hitTest,
+  type EdgeTarget,
   type TimelineLane,
 } from "@/lib/timeline/waveform-renderer";
 import type { CutReason } from "@/lib/types";
@@ -64,6 +68,10 @@ const LANE_META: Record<
 const BUTTON_ZOOM = 1.6;
 const WHEEL_ZOOM_RATE = 0.0022;
 const EDGE_HANDLE_PX = 7;
+/** Trim drags snap to the playhead and other cut edges within this distance. */
+const SNAP_PX = 6;
+const AUTO_PAN_PX = 16;
+const AUTO_PAN_STEP = 8;
 
 type MinimapDrag = { mode: "pan" | "left" | "right"; offset: number } | null;
 
@@ -92,6 +100,8 @@ export function TimelinePanel({
   const review = useStudioStore((state) => state.review);
   const cutList = useStudioStore((state) => state.cutList);
   const toggleCut = useStudioStore((state) => state.toggleCut);
+  const setTrim = useStudioStore((state) => state.setTrim);
+  const checkpoint = useStudioStore((state) => state.checkpoint);
   const busy = useStudioStore((state) => state.exportState.status === "running");
 
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -107,6 +117,8 @@ export function TimelinePanel({
   const [width, setWidth] = useState(0);
   const [fonts, setFonts] = useState({ sans: "sans-serif", num: "sans-serif" });
   const [hoverCut, setHoverCut] = useState<{ id: string; x: number; label: string } | null>(null);
+  const [edge, setEdge] = useState<EdgeTarget | null>(null);
+  const trimRef = useRef<{ id: string; side: "start" | "end" } | null>(null);
   const [follow, setFollow] = useState(true);
 
   const rawSec = cutList?.rawSec ?? 0;
@@ -131,10 +143,20 @@ export function TimelinePanel({
     cutList,
     review,
     hoverCutId: null as string | null,
+    activeEdge: null as EdgeTarget | null,
   });
 
   useEffect(() => {
-    sceneRef.current = { rawSec, width, fonts, pyramid, cutList, review, hoverCutId: hoverCut?.id ?? null };
+    sceneRef.current = {
+      rawSec,
+      width,
+      fonts,
+      pyramid,
+      cutList,
+      review,
+      hoverCutId: hoverCut?.id ?? null,
+      activeEdge: edge,
+    };
   });
 
   useEffect(() => {
@@ -216,6 +238,7 @@ export function TimelinePanel({
             sansFont: scene.fonts.sans,
             numFont: scene.fonts.num,
             filmstrip: filmstripRef.current,
+            activeEdge: scene.activeEdge,
           });
         }
       }
@@ -342,7 +365,7 @@ export function TimelinePanel({
   useEffect(() => {
     staticDirtyRef.current = true;
     schedule();
-  }, [hoverCut?.id, schedule]);
+  }, [hoverCut?.id, edge, schedule]);
 
   // Playhead + mark from the store, outside React; follow pages the view.
   useEffect(() => {
@@ -466,6 +489,54 @@ export function TimelinePanel({
     const [a, b] = [...pointers.current.values()];
     if (!a || !b) return null;
     return { dist: Math.hypot(a.x - b.x, a.y - b.y), mid: (a.x + b.x) / 2 };
+  };
+
+  /**
+   * One trim-drag step: auto-pans near the view's edges, snaps to the playhead
+   * and other cut edges within SNAP_PX (Shift disables snapping), and writes
+   * the trim live. The checkpoint was taken on pointer-down.
+   */
+  const dragTrim = (x: number, w: number, noSnap: boolean) => {
+    const drag = trimRef.current;
+    const state = useStudioStore.getState();
+    const cut = state.cutList?.cuts.find((c) => c.id === drag?.id);
+    if (!drag || !cut) return;
+
+    let view = viewRef.current;
+    if (x < AUTO_PAN_PX || x > w - AUTO_PAN_PX) {
+      view = panBy(view, x < AUTO_PAN_PX ? -AUTO_PAN_STEP : AUTO_PAN_STEP, rawSec, w);
+      setView(view, false);
+    }
+    let t = Math.max(0, Math.min(rawSec, xToTime(view, w, x)));
+    if (!noSnap) {
+      const scale = pxPerSec(view, w);
+      const candidates = [state.currentTime, 0, rawSec];
+      for (const other of state.cutList?.cuts ?? []) {
+        if (other.id !== cut.id) candidates.push(other.start, other.end);
+      }
+      let best = SNAP_PX / Math.max(scale, 1e-9);
+      for (const candidate of candidates) {
+        const distance = Math.abs(candidate - t);
+        if (distance < best) {
+          best = distance;
+          t = candidate;
+        }
+      }
+    }
+    const trim =
+      drag.side === "start"
+        ? { start: Math.min(t, cut.end - MIN_CUT_SEC), end: cut.end }
+        : { start: cut.start, end: Math.max(t, cut.start + MIN_CUT_SEC) };
+    setTrim(drag.id, trim);
+    // Report what was applied (after neighbour/length clamping), not the raw pointer time.
+    const applied = useStudioStore.getState().cutList?.cuts.find((c) => c.id === drag.id) ?? cut;
+    hoverXRef.current = x;
+    setHoverCut({
+      id: cut.id,
+      x,
+      label: `${REASON[cut.reason]} ${(applied.end - applied.start).toFixed(2)}s · ${formatElapsed(applied.start * 1000)}–${formatElapsed(applied.end * 1000)}`,
+    });
+    schedule();
   };
 
   const minimapTime = (event: React.PointerEvent<HTMLElement>) => {
@@ -596,10 +667,16 @@ export function TimelinePanel({
             <canvas
               ref={overlayRef}
               className={`absolute inset-0 h-full w-full touch-none ${
-                busy ? "pointer-events-none opacity-60" : hoverCut ? "cursor-pointer" : "cursor-crosshair"
+                busy
+                  ? "pointer-events-none opacity-60"
+                  : edge
+                    ? "cursor-ew-resize"
+                    : hoverCut
+                      ? "cursor-pointer"
+                      : "cursor-crosshair"
               }`}
               role="img"
-              aria-label="Timeline. Click a clip in the Cuts lane to restore or re-cut; drag to scrub; Ctrl or Cmd plus scroll to zoom."
+              aria-label="Timeline. Click a clip in the Cuts lane to restore or re-cut; drag a cut's edge to trim it; drag elsewhere to scrub; Ctrl or Cmd plus scroll to zoom."
               onPointerDown={(event) => {
                 const { x, y, w } = local(event);
                 pointers.current.set(event.pointerId, { x, y });
@@ -607,6 +684,14 @@ export function TimelinePanel({
                 if (pointers.current.size === 2) {
                   scrubbing.current = false;
                   pinch.current = pinchState();
+                  return;
+                }
+                // Edges win over bodies: grab a cut edge to trim it.
+                const grab = hitEdge(x, y, w, viewRef.current, cutList.cuts);
+                if (grab) {
+                  checkpoint(); // one undo step per drag
+                  trimRef.current = { id: grab.cut.id, side: grab.side };
+                  setEdge({ id: grab.cut.id, side: grab.side, dragging: true });
                   return;
                 }
                 const hit = hitTest(x, y, w, viewRef.current, cutList.cuts);
@@ -651,10 +736,34 @@ export function TimelinePanel({
                   return;
                 }
 
+                if (trimRef.current) {
+                  dragTrim(x, w, event.shiftKey);
+                  return;
+                }
+
                 const view = viewRef.current;
                 if (scrubbing.current) onScrub(Math.max(0, Math.min(rawSec, xToTime(view, w, x))));
 
                 hoverXRef.current = x;
+                if (!scrubbing.current) {
+                  const grab = hitEdge(x, y, w, view, cutList.cuts);
+                  setEdge((current) =>
+                    grab
+                      ? current?.id === grab.cut.id && current.side === grab.side
+                        ? current
+                        : { id: grab.cut.id, side: grab.side, dragging: false }
+                      : null,
+                  );
+                  if (grab) {
+                    setHoverCut({
+                      id: grab.cut.id,
+                      x,
+                      label: `Drag to trim the ${grab.side === "start" ? "start" : "end"}`,
+                    });
+                    schedule();
+                    return;
+                  }
+                }
                 const hit = hitTest(x, y, w, view, cutList.cuts);
                 if (hit.kind === "cut") {
                   const cut = hit.cut;
@@ -674,6 +783,12 @@ export function TimelinePanel({
               onPointerUp={(event) => {
                 pointers.current.delete(event.pointerId);
                 if (pointers.current.size < 2) pinch.current = null;
+                if (trimRef.current) {
+                  trimRef.current = null;
+                  setEdge(null);
+                  setHoverCut(null);
+                  return;
+                }
                 if (!scrubbing.current) return;
                 scrubbing.current = false;
                 const { x, w } = local(event);
@@ -681,10 +796,14 @@ export function TimelinePanel({
               }}
               onPointerCancel={(event) => {
                 pointers.current.delete(event.pointerId);
+                trimRef.current = null;
+                setEdge(null);
                 pinch.current = null;
                 scrubbing.current = false;
               }}
               onPointerLeave={() => {
+                if (trimRef.current) return; // captured: the drag continues
+                setEdge(null);
                 hoverXRef.current = null;
                 setHoverCut(null);
                 schedule();
@@ -785,7 +904,7 @@ export function TimelinePanel({
           />
         </dl>
         <p className="hidden text-[11px] text-muted/70 md:block">
-          Ctrl/⌘ scroll zoom · Shift scroll pan · + − zoom · \ fit · [ ] cuts · double-click to frame
+          Ctrl/⌘ scroll zoom · Shift scroll pan · + − zoom · \ fit · [ ] cuts · double-click to frame · drag cut edges to trim
         </p>
       </div>
     </div>

@@ -42,6 +42,14 @@ export interface CutSpan {
   end: number;
   reason: CutReason;
   active: boolean;
+  /** True when the user dragged an edge; start/end are the trimmed bounds. */
+  trimmed?: boolean;
+}
+
+/** User-dragged bounds for one cut, keyed by the cut's id. */
+export interface CutTrim {
+  start: number;
+  end: number;
 }
 
 export interface KeptSpan {
@@ -67,6 +75,8 @@ export interface SessionManifest {
   /** Retake (X), live manual (M) and review "Cut here" (S) spans, in raw seconds. */
   manualCuts: DetectedSpan[];
   disabledCutIds: string[];
+  /** Edge trims by cut id. Optional so older manifests still load. */
+  trims?: Record<string, CutTrim>;
 }
 
 /** Everything needed to open a session in review: media plus the saved envelopes. */

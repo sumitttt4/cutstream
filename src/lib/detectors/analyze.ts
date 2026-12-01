@@ -1,6 +1,6 @@
-import { mergeCuts, type CutList } from "@/lib/detectors/cut-merger";
+import { applyTrims, mergeCuts, type CutList } from "@/lib/detectors/cut-merger";
 import { detectSilence } from "@/lib/detectors/silence-gate";
-import type { DetectedSpan, DetectorRules } from "@/lib/types";
+import type { CutTrim, DetectedSpan, DetectorRules } from "@/lib/types";
 
 export interface AnalysisInput {
   audioEnvelope: ArrayLike<number>;
@@ -14,6 +14,8 @@ export interface EditState {
   rules: DetectorRules;
   manualCuts: DetectedSpan[];
   disabledCutIds: string[];
+  /** User edge trims by cut id, applied after detection + merge. */
+  trims?: Record<string, CutTrim>;
 }
 
 /**
@@ -25,5 +27,6 @@ export function analyzeSession(input: AnalysisInput, edit: EditState): CutList {
     hopSec: input.hopSec,
     hasAudio: input.hasAudio,
   });
-  return mergeCuts([...detected, ...edit.manualCuts], input.rawDurationSec, edit.disabledCutIds);
+  const merged = mergeCuts([...detected, ...edit.manualCuts], input.rawDurationSec, edit.disabledCutIds);
+  return applyTrims(merged, edit.trims);
 }

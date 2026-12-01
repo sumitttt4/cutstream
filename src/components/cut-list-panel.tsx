@@ -1,5 +1,6 @@
 "use client";
 
+import { RotateCcw } from "lucide-react";
 import { formatElapsed } from "@/lib/format-elapsed";
 import type { CutReason } from "@/lib/types";
 import { useStudioStore } from "@/store/use-studio-store";
@@ -21,6 +22,7 @@ const DOT: Record<CutReason, string> = {
 export function CutListPanel({ onJump }: { onJump: (time: number) => void }) {
   const cutList = useStudioStore((state) => state.cutList);
   const toggleCut = useStudioStore((state) => state.toggleCut);
+  const setTrim = useStudioStore((state) => state.setTrim);
   const setAllCuts = useStudioStore((state) => state.setAllCuts);
   const busy = useStudioStore((state) => state.exportState.status === "running");
   if (!cutList) return null;
@@ -71,8 +73,22 @@ export function CutListPanel({ onJump }: { onJump: (time: number) => void }) {
                 <span className="truncate text-muted">
                   {formatElapsed(cut.start * 1000)}–{formatElapsed(cut.end * 1000)}
                 </span>
-                <span className="ml-auto shrink-0 text-muted">{(cut.end - cut.start).toFixed(1)}s</span>
+                <span className={`ml-auto shrink-0 ${cut.trimmed ? "text-amber" : "text-muted"}`}>
+                  {(cut.end - cut.start).toFixed(1)}s
+                </span>
               </button>
+              {cut.trimmed ? (
+                <button
+                  type="button"
+                  className="studio-chip studio-chip-icon h-6 w-6 shrink-0 text-amber"
+                  onClick={() => setTrim(cut.id, null, true)}
+                  disabled={busy}
+                  aria-label={`Reset trim on ${REASON[cut.reason]} ${formatElapsed(cut.start * 1000)}`}
+                  title="Reset trim"
+                >
+                  <RotateCcw size={11} aria-hidden />
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="studio-link h-8 w-16 shrink-0 text-xs font-semibold disabled:opacity-40"

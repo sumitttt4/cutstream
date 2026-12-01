@@ -1,4 +1,7 @@
-import type { CutReason, CutSpan, DetectedSpan, KeptSpan } from "@/lib/types";
+import type { CutReason, CutSpan, CutTrim, DetectedSpan, KeptSpan } from "@/lib/types";
+
+/** Shortest a trimmed cut may become. */
+export const MIN_CUT_SEC = 0.05;
 
 /** When spans overlap, the merged cut takes the highest-priority reason. */
 export const REASON_PRIORITY: Record<CutReason, number> = {
@@ -67,6 +70,43 @@ export function mergeCuts(
   const kept = keptSpans(cuts, rawSec);
   const finalSec = kept.reduce((total, span) => total + (span.end - span.start), 0);
   return { cuts, kept, rawSec, finalSec, savedSec: Math.max(0, rawSec - finalSec) };
+}
+
+/**
+ * Pure: applies user edge trims (by cut id) on top of a merged Cut-List. Each
+ * trimmed cut keeps its id; its edges are clamped inside the recording, between
+ * its neighbours, and to at least MIN_CUT_SEC. Unknown ids are ignored (a rule
+ * change can retire a cut). Kept spans and totals are recomputed.
+ */
+export function applyTrims(list: CutList, trims: Readonly<Record<string, CutTrim>> | undefined): CutList {
+  if (!trims || Object.keys(trims).length === 0) return list;
+  const raw = list.rawSec;
+  const source = list.cuts;
+  const cuts: CutSpan[] = source.map((cut) => {
+    const trim = trims[cut.id];
+    return trim ? { ...cut, start: trim.start, end: trim.end, trimmed: true } : { ...cut };
+  });
+
+  for (let index = 0; index < cuts.length; index += 1) {
+    const cut = cuts[index]!;
+    const previousEnd = index > 0 ? cuts[index - 1]!.end : 0;
+    const nextStart = index + 1 < cuts.length ? cuts[index + 1]!.start : raw;
+    const lo = Math.max(0, previousEnd);
+    const hi = Math.min(raw, Math.max(lo, nextStart));
+    let start = Math.min(Math.max(cut.start, lo), hi);
+    let end = Math.min(Math.max(cut.end, lo), hi);
+    if (end - start < MIN_CUT_SEC) {
+      // Grow away from whichever side the user was not dragging, inside the gap.
+      end = Math.min(hi, start + MIN_CUT_SEC);
+      start = Math.max(lo, end - MIN_CUT_SEC);
+    }
+    cut.start = start;
+    cut.end = end;
+  }
+
+  const kept = keptSpans(cuts, raw);
+  const finalSec = kept.reduce((total, span) => total + (span.end - span.start), 0);
+  return { cuts, kept, rawSec: raw, finalSec, savedSec: Math.max(0, raw - finalSec) };
 }
 
 /** Inverts the active cuts over [0, durationSec]. Input cuts must be sorted and disjoint. */
