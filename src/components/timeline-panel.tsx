@@ -50,6 +50,7 @@ import {
 } from "@/lib/timeline/waveform-renderer";
 import type { CutReason } from "@/lib/types";
 import { useStudioStore } from "@/store/use-studio-store";
+import { Tip } from "@/components/tip";
 
 const REASON: Record<CutReason, string> = {
   silence: "Silence",
@@ -650,34 +651,37 @@ export function TimelinePanel({
       {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-hairline px-3 py-2">
         <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            className="studio-chip studio-chip-icon"
-            onClick={() => jumpCut(-1)}
-            aria-label="Previous cut"
-            title="Previous cut ( [ )"
-          >
-            <ChevronLeft size={14} aria-hidden />
-          </button>
-          <button
-            type="button"
-            className="studio-chip studio-chip-icon"
-            onClick={() => jumpCut(1)}
-            aria-label="Next cut"
-            title="Next cut ( ] )"
-          >
-            <ChevronRight size={14} aria-hidden />
-          </button>
-          <button
-            type="button"
-            className="studio-chip h-7 px-2"
-            aria-pressed={follow}
-            onClick={() => setFollow((value) => !value)}
-            title="Keep the playhead in view during playback"
-          >
-            <LocateFixed size={12} aria-hidden />
-            Follow
-          </button>
+          <Tip label="Previous cut ( [ )">
+            <button
+              type="button"
+              className="studio-chip studio-chip-icon"
+              onClick={() => jumpCut(-1)}
+              aria-label="Previous cut"
+            >
+              <ChevronLeft size={14} aria-hidden />
+            </button>
+          </Tip>
+          <Tip label="Next cut ( ] )">
+            <button
+              type="button"
+              className="studio-chip studio-chip-icon"
+              onClick={() => jumpCut(1)}
+              aria-label="Next cut"
+            >
+              <ChevronRight size={14} aria-hidden />
+            </button>
+          </Tip>
+          <Tip label="Keep the playhead in view during playback">
+            <button
+              type="button"
+              className="studio-chip h-7 px-2"
+              aria-pressed={follow}
+              onClick={() => setFollow((value) => !value)}
+            >
+              <LocateFixed size={12} aria-hidden />
+              Follow
+            </button>
+          </Tip>
           {selectedEdge && selectedCut ? (
             <span className="studio-enter flex h-7 items-center gap-2 rounded-[6px] border border-amber/40 bg-amber/10 pl-2 pr-1 text-[11px] font-semibold text-amber">
               <span className="font-num tabular-nums">
@@ -700,16 +704,17 @@ export function TimelinePanel({
           </span>
         </div>
         <div className="flex items-center gap-1.5">
-          <button
-            ref={zoomOutRef}
-            type="button"
-            className="studio-chip studio-chip-icon"
-            onClick={() => zoomBy(1 / BUTTON_ZOOM, true)}
-            aria-label="Zoom out"
-            title="Zoom out ( − )"
-          >
-            <ZoomOut size={14} aria-hidden />
-          </button>
+          <Tip label="Zoom out ( − )">
+            <button
+              ref={zoomOutRef}
+              type="button"
+              className="studio-chip studio-chip-icon"
+              onClick={() => zoomBy(1 / BUTTON_ZOOM, true)}
+              aria-label="Zoom out"
+            >
+              <ZoomOut size={14} aria-hidden />
+            </button>
+          </Tip>
           <input
             ref={sliderRef}
             type="range"
@@ -736,28 +741,26 @@ export function TimelinePanel({
               );
             }}
           />
-          <button
-            ref={zoomInRef}
-            type="button"
-            className="studio-chip studio-chip-icon"
-            onClick={() => zoomBy(BUTTON_ZOOM, true)}
-            aria-label="Zoom in"
-            title="Zoom in ( + )"
-          >
-            <ZoomIn size={14} aria-hidden />
-          </button>
+          <Tip label="Zoom in ( + )">
+            <button
+              ref={zoomInRef}
+              type="button"
+              className="studio-chip studio-chip-icon"
+              onClick={() => zoomBy(BUTTON_ZOOM, true)}
+              aria-label="Zoom in"
+            >
+              <ZoomIn size={14} aria-hidden />
+            </button>
+          </Tip>
           <span ref={zoomLabelRef} className="font-num w-9 text-right text-[11px] tabular-nums text-muted-foreground">
             1.0×
           </span>
-          <button
-            type="button"
-            className="studio-chip h-7 px-2"
-            onClick={() => fit(true)}
-            title="Fit the whole take ( \ )"
-          >
-            <Maximize2 size={12} aria-hidden />
-            Fit
-          </button>
+          <Tip label="Fit the whole take ( \ )">
+            <button type="button" className="studio-chip h-7 px-2" onClick={() => fit(true)}>
+              <Maximize2 size={12} aria-hidden />
+              Fit
+            </button>
+          </Tip>
         </div>
       </div>
 

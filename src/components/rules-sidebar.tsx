@@ -7,6 +7,7 @@ import { suggestThresholdDb } from "@/lib/detectors/adaptive-threshold";
 import { DEFAULT_RULES, type DetectorRules } from "@/lib/types";
 import { useStudioStore } from "@/store/use-studio-store";
 import { Button } from "@/components/ui/button";
+import { Tip } from "@/components/tip";
 
 const KEY_BURST_MS = 800;
 // Only keys that move a slider checkpoint; Ctrl/⌘ Z must reach undo untouched.
@@ -127,16 +128,12 @@ export function RulesSidebar() {
       disabled={busy || disabled}
       action={
         spec.key === "thresholdDb" ? (
-          <button
-            type="button"
-            className="studio-chip"
-            onClick={autoThreshold}
-            disabled={busy || noAudio}
-            title="Suggest a threshold from this take's noise floor and speech level"
-          >
-            <Wand2 size={11} aria-hidden />
-            Auto
-          </button>
+          <Tip label="Suggest a threshold from this take's noise floor and speech level">
+            <button type="button" className="studio-chip" onClick={autoThreshold} disabled={busy || noAudio}>
+              <Wand2 size={11} aria-hidden />
+              Auto
+            </button>
+          </Tip>
         ) : undefined
       }
       onGestureStart={() => {
