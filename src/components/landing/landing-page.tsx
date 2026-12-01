@@ -225,7 +225,7 @@ function Hero() {
         <br />
         <span
           className="bg-clip-text text-transparent"
-          style={{ backgroundImage: "linear-gradient(90deg, #7d93ff 0%, #a78bfa 55%, #ffc43d 100%)" }}
+          style={{ backgroundImage: "linear-gradient(90deg, #60a5fa 0%, #38bdf8 50%, #2dd4bf 100%)" }}
         >
           Ship it already cut.
         </span>
