@@ -1,6 +1,6 @@
 import type { EdgeSide } from "@/lib/timeline/edges";
 import { nearestFrameIndex, type Filmstrip } from "@/lib/timeline/filmstrip";
-import { peakRange, type PeakPyramid } from "@/lib/timeline/peaks";
+import { levelQuantiles, peakRange, type PeakPyramid } from "@/lib/timeline/peaks";
 import { formatRulerTime, pxPerSec, rulerStep, type View } from "@/lib/timeline/viewport";
 import type { CutReason, CutSpan, KeptSpan } from "@/lib/types";
 
@@ -52,50 +52,94 @@ const BAR_STEP = 2; // one 1px bar per 2px: an NLE-style comb
  * loudness peaks; cuts tinted by reason (silence amber, idle lavender, retake
  * blue, manual solid amber).
  */
+/**
+ * Each lane owns a hue family and colour carries meaning:
+ * Cuts are warm (silence amber, idle lavender, retake blue, manual pink),
+ * Take is blue→violet, Audio is a teal→sky→lavender→amber level meter.
+ */
 export const TIMELINE_COLORS = {
   amber: "255, 196, 61",
   blue: "79, 107, 255",
   lavender: "167, 139, 250",
+  teal: "45, 212, 191",
+  sky: "96, 165, 250",
+  pink: "244, 114, 182",
   ink: "237, 237, 237",
-  takeFill: "rgb(33, 45, 104)",
-  takeStroke: "rgba(79, 107, 255, 0.6)",
-  audioFill: "rgba(79, 107, 255, 0.1)",
-  audioStroke: "rgba(79, 107, 255, 0.28)",
+  takeTop: "rgb(46, 66, 190)",
+  takeBottom: "rgb(76, 46, 160)",
+  takeStroke: "rgba(129, 150, 255, 0.85)",
+  audioFill: "rgba(45, 212, 191, 0.09)",
+  audioStroke: "rgba(45, 212, 191, 0.4)",
   waveCut: "rgba(255, 255, 255, 0.12)",
 } as const;
 
-const { amber: AMBER, blue: BLUE, lavender: LAVENDER, ink: INK } = TIMELINE_COLORS;
+const { amber: AMBER, blue: BLUE, lavender: LAVENDER, teal: TEAL, sky: SKY, pink: PINK, ink: INK } =
+  TIMELINE_COLORS;
+
+/** Faint per-lane tint behind the clips. */
+const LANE_TINT: Record<TimelineLane, string> = {
+  cuts: `rgba(${AMBER}, 0.035)`,
+  take: `rgba(${BLUE}, 0.05)`,
+  audio: `rgba(${TEAL}, 0.04)`,
+};
 
 const CUT_FILL: Record<CutReason, string> = {
-  silence: `rgba(${AMBER}, 0.17)`,
-  idle: `rgba(${LAVENDER}, 0.22)`,
-  retake: `rgba(${BLUE}, 0.6)`,
-  manual: `rgba(${AMBER}, 0.88)`,
+  silence: `rgba(${AMBER}, 0.26)`,
+  idle: `rgba(${LAVENDER}, 0.3)`,
+  retake: `rgba(${BLUE}, 0.78)`,
+  manual: `rgba(${PINK}, 0.88)`,
 };
 
 const CUT_STROKE: Record<CutReason, string | null> = {
-  silence: `rgba(${AMBER}, 0.38)`,
-  idle: `rgba(${LAVENDER}, 0.45)`,
-  retake: null,
+  silence: `rgba(${AMBER}, 0.6)`,
+  idle: `rgba(${LAVENDER}, 0.65)`,
+  retake: "rgba(140, 160, 255, 0.9)",
   manual: null,
 };
 
 const CUT_TEXT: Record<CutReason, string> = {
-  silence: "rgba(255, 226, 160, 0.95)",
-  idle: "rgba(221, 210, 255, 0.95)",
-  retake: "rgba(255, 255, 255, 0.95)",
-  manual: "rgba(30, 22, 0, 0.92)",
+  silence: "rgba(255, 230, 170, 1)",
+  idle: "rgba(230, 222, 255, 1)",
+  retake: "rgba(255, 255, 255, 1)",
+  manual: "rgba(48, 6, 28, 0.95)",
 };
 
-/** Kept waveform: blue body warming to amber at loud peaks, like a level meter. */
-function waveGradient(ctx: CanvasRenderingContext2D, top: number, height: number): CanvasGradient {
-  const gradient = ctx.createLinearGradient(0, top, 0, top + height);
-  gradient.addColorStop(0, `rgba(${AMBER}, 0.95)`);
-  gradient.addColorStop(0.2, "rgba(150, 170, 255, 0.95)");
-  gradient.addColorStop(0.5, "rgba(176, 192, 255, 1)");
-  gradient.addColorStop(0.8, "rgba(150, 170, 255, 0.95)");
-  gradient.addColorStop(1, `rgba(${AMBER}, 0.95)`);
-  return gradient;
+/** Minimap ticks per reason, matching the Cuts lane. */
+const CUT_TICK: Record<CutReason, string> = {
+  silence: `rgba(${AMBER}, 0.75)`,
+  idle: `rgba(${LAVENDER}, 0.8)`,
+  retake: `rgba(${BLUE}, 0.9)`,
+  manual: `rgba(${PINK}, 0.9)`,
+};
+
+/**
+ * Level-meter colours for waveform bars, quiet → loud. Bands are set at the
+ * take's own 45th / 75th / 92nd level percentiles, so the meter spreads the same
+ * for any voice or mic and amber marks only the loudest ~8% of moments.
+ */
+const WAVE_COLORS = [
+  `rgba(${TEAL}, 0.9)`,
+  `rgba(${SKY}, 0.95)`,
+  `rgba(${LAVENDER}, 0.95)`,
+  `rgba(${AMBER}, 0.95)`,
+] as const;
+const WAVE_QUANTILES = [0.45, 0.75, 0.92] as const;
+const thresholdCache = new WeakMap<PeakPyramid, number[]>();
+
+function waveThresholds(peaks: PeakPyramid): number[] {
+  let thresholds = thresholdCache.get(peaks);
+  if (!thresholds) {
+    thresholds = levelQuantiles(peaks, WAVE_QUANTILES);
+    thresholdCache.set(peaks, thresholds);
+  }
+  return thresholds;
+}
+
+function waveBucket(level: number, thresholds: readonly number[]): number {
+  for (let index = 0; index < thresholds.length; index += 1) {
+    if (level < thresholds[index]!) return index;
+  }
+  return thresholds.length;
 }
 
 const CUT_LABEL: Record<CutReason, string> = {
@@ -165,7 +209,7 @@ export function drawTimelineStatic(ctx: CanvasRenderingContext2D, scene: Timelin
   drawRuler(ctx, scene, scale, toX);
 
   for (const lane of LANES) {
-    ctx.fillStyle = "rgba(255, 255, 255, 0.022)";
+    ctx.fillStyle = LANE_TINT[lane.id];
     roundRect(ctx, 0, lane.top, width, lane.height, CLIP_RADIUS);
     ctx.fill();
   }
@@ -184,8 +228,12 @@ export function drawTimelineStatic(ctx: CanvasRenderingContext2D, scene: Timelin
     if (!visible(span.start, span.end)) return;
     const box = clipBox(toX(span.start), toX(span.end), width);
     if (!box) return;
-    clip(ctx, box.x, takeLane.top, box.w, takeLane.height, TIMELINE_COLORS.takeFill, null);
-    drawFilmstrip(ctx, scene, scale, box, takeLane, 1);
+    const fill = ctx.createLinearGradient(0, takeLane.top, 0, takeLane.top + takeLane.height);
+    fill.addColorStop(0, TIMELINE_COLORS.takeTop);
+    fill.addColorStop(1, TIMELINE_COLORS.takeBottom);
+    clip(ctx, box.x, takeLane.top, box.w, takeLane.height, fill, null);
+    drawFilmstrip(ctx, scene, scale, box, takeLane, scene.filmstrip ? 0.9 : 1);
+    clipHeader(ctx, box, takeLane);
     stroke(ctx, box.x, takeLane.top, box.w, takeLane.height, TIMELINE_COLORS.takeStroke);
     label(
       ctx,
@@ -345,29 +393,29 @@ export function drawMinimap(
   ctx.fill();
 
   for (const span of options.kept) {
-    ctx.fillStyle = `rgba(${BLUE}, 0.16)`;
+    ctx.fillStyle = `rgba(${BLUE}, 0.2)`;
     roundRect(ctx, toX(span.start), 3, Math.max(1, toX(span.end) - toX(span.start)), height - 6, 3);
     ctx.fill();
   }
 
   const hopsPerPx = rawSec / options.hopSec / width;
-  ctx.fillStyle = "rgba(160, 178, 255, 0.6)";
-  ctx.beginPath();
+  const paths = WAVE_COLORS.map(() => new Path2D());
+  const thresholds = waveThresholds(options.peaks);
   for (let x = 0; x < width; x += BAR_STEP) {
     const level = peakRange(options.peaks, x * hopsPerPx, (x + BAR_STEP) * hopsPerPx);
     const half = Math.max(0.5, level * (height / 2 - 5));
-    ctx.rect(x, mid - half, 1, half * 2);
+    paths[waveBucket(level, thresholds)]!.rect(x, mid - half, 1, half * 2);
   }
-  ctx.fill();
+  ctx.globalAlpha = 0.75;
+  paths.forEach((path, index) => {
+    ctx.fillStyle = WAVE_COLORS[index]!;
+    ctx.fill(path);
+  });
+  ctx.globalAlpha = 1;
 
   for (const cut of options.cuts) {
     if (!cut.active) continue;
-    ctx.fillStyle =
-      cut.reason === "manual" || cut.reason === "silence"
-        ? `rgba(${AMBER}, ${cut.reason === "manual" ? 0.9 : 0.6})`
-        : cut.reason === "retake"
-          ? `rgba(${BLUE}, 0.75)`
-          : `rgba(${LAVENDER}, 0.7)`;
+    ctx.fillStyle = CUT_TICK[cut.reason];
     ctx.fillRect(toX(cut.start), height - 3, Math.max(1, toX(cut.end) - toX(cut.start)), 2);
   }
 }
@@ -416,24 +464,42 @@ function drawWaveform(
   const hopsPerPx = 1 / (scale * hopSec);
   const startHop = view.start / hopSec;
 
-  // Two passes (kept, then cut) so the fill style changes twice, not per bar.
-  for (const pass of ["kept", "cut"] as const) {
-    ctx.fillStyle = pass === "cut" ? TIMELINE_COLORS.waveCut : waveGradient(ctx, lane.top + 3, lane.height - 6);
-    let cutIndex = 0;
-    ctx.beginPath();
-    for (let x = 0; x < width; x += BAR_STEP) {
-      const tMid = view.start + (x + BAR_STEP / 2) / scale;
-      while (cutIndex < removed.length && (removed[cutIndex]?.end ?? 0) <= tMid) cutIndex += 1;
-      const cut = removed[cutIndex];
-      const isCut = cut !== undefined && cut.start <= tMid;
-      if ((pass === "cut") !== isCut) continue;
-      const from = startHop + x * hopsPerPx;
-      const level = peakRange(peaks, from, from + BAR_STEP * hopsPerPx);
-      const half = Math.max(0.5, level * maxHalf);
-      ctx.rect(x, mid - half, 1, half * 2);
-    }
-    ctx.fill();
+  // One pass builds a path per colour bucket (plus one for cut audio), then one
+  // fill per path: five fills per frame however many bars there are.
+  const paths = WAVE_COLORS.map(() => new Path2D());
+  const cutPath = new Path2D();
+  const thresholds = waveThresholds(peaks);
+  let cutIndex = 0;
+  for (let x = 0; x < width; x += BAR_STEP) {
+    const tMid = view.start + (x + BAR_STEP / 2) / scale;
+    while (cutIndex < removed.length && (removed[cutIndex]?.end ?? 0) <= tMid) cutIndex += 1;
+    const cut = removed[cutIndex];
+    const isCut = cut !== undefined && cut.start <= tMid;
+    const from = startHop + x * hopsPerPx;
+    const level = peakRange(peaks, from, from + BAR_STEP * hopsPerPx);
+    const half = Math.max(0.5, level * maxHalf);
+    (isCut ? cutPath : paths[waveBucket(level, thresholds)]!).rect(x, mid - half, 1, half * 2);
   }
+  ctx.fillStyle = TIMELINE_COLORS.waveCut;
+  ctx.fill(cutPath);
+  paths.forEach((path, index) => {
+    ctx.fillStyle = WAVE_COLORS[index]!;
+    ctx.fill(path);
+  });
+}
+
+/** A bright blue→violet strip along the top of a kept clip, like an NLE clip header. */
+function clipHeader(ctx: CanvasRenderingContext2D, box: ClipBox, lane: LaneBox) {
+  if (box.w < 4) return;
+  ctx.save();
+  roundRect(ctx, box.x, lane.top, box.w, lane.height, CLIP_RADIUS);
+  ctx.clip();
+  const strip = ctx.createLinearGradient(box.x, 0, box.x + Math.max(box.w, 60), 0);
+  strip.addColorStop(0, "rgb(96, 128, 255)");
+  strip.addColorStop(1, "rgb(167, 110, 255)");
+  ctx.fillStyle = strip;
+  ctx.fillRect(box.x, lane.top, box.w, 3);
+  ctx.restore();
 }
 
 function drawPlayhead(ctx: CanvasRenderingContext2D, x: number, height: number) {
@@ -530,7 +596,7 @@ function clip(
   y: number,
   w: number,
   h: number,
-  fill: string,
+  fill: string | CanvasGradient,
   stroke: string | null,
 ) {
   ctx.fillStyle = fill;

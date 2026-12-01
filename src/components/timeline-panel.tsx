@@ -60,11 +60,11 @@ const REASON: Record<CutReason, string> = {
 
 const LANE_META: Record<
   TimelineLane,
-  { label: string; icon: ComponentType<{ size?: number; "aria-hidden"?: boolean }> }
+  { label: string; tint: string; icon: ComponentType<{ size?: number; "aria-hidden"?: boolean }> }
 > = {
-  cuts: { label: "Cuts", icon: Scissors },
-  take: { label: "Take", icon: Film },
-  audio: { label: "Audio", icon: AudioLines },
+  cuts: { label: "Cuts", tint: "text-amber", icon: Scissors },
+  take: { label: "Take", tint: "text-accent", icon: Film },
+  audio: { label: "Audio", tint: "text-teal", icon: AudioLines },
 };
 
 const BUTTON_ZOOM = 1.6;
@@ -762,7 +762,9 @@ export function TimelinePanel({
                 className="absolute inset-x-0 flex items-center gap-2 px-3 text-xs font-semibold text-muted"
                 style={{ top: lane.top, height: lane.height }}
               >
-                <Icon size={13} aria-hidden />
+                <span className={meta.tint}>
+                  <Icon size={13} aria-hidden />
+                </span>
                 <span className="hidden sm:inline">{meta.label}</span>
               </li>
             );

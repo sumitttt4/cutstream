@@ -19,6 +19,9 @@
   --amber: #ffc43d;
   /* Idle-screen cuts. */
   --lavender: #a78bfa;
+  /* Timeline: audio lane (teal) and your manual cuts (pink). */
+  --teal: #2dd4bf;
+  --pink: #f472b6;
   --hairline: rgba(255, 255, 255, 0.08);
   --control-line: rgba(255, 255, 255, 0.11);
 
@@ -42,6 +45,8 @@
   --color-rec: var(--rec);
   --color-amber: var(--amber);
   --color-lavender: var(--lavender);
+  --color-teal: var(--teal);
+  --color-pink: var(--pink);
   --color-hairline: var(--hairline);
   --color-control-line: var(--control-line);
   --radius-control: var(--radius-control);

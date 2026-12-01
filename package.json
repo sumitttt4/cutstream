@@ -11,6 +11,11 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
+    "@polar-sh/better-auth": "^2.0.0",
+    "@polar-sh/sdk": "^1.0.2",
+    "better-auth": "^1.7.29",
+    "drizzle-orm": "^0.45.4",
     "lucide-react": "^1.85.0",
     "mediabunny": "^1.66.5",
     "next": "16.4.6",
@@ -23,6 +28,7 @@
     "@types/node": "^24.19.4",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "drizzle-kit": "^0.31.11",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "tailwindcss": "4.3.3",
