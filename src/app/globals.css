@@ -448,3 +448,26 @@ a.studio-button {
     }
   }
 }
+
+/* Modal dialogs: rare, so they may animate in (ease-out); exits are instant. */
+.studio-dialog[open] {
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 200ms var(--ease-out);
+
+  @starting-style {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-dialog[open] {
+    transition: opacity 150ms ease;
+
+    @starting-style {
+      opacity: 0;
+      transform: none;
+    }
+  }
+}

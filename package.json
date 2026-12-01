@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "check": "tsc --noEmit && eslint",
-    "test": "vitest run"
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",

@@ -1,0 +1,13 @@
+import { getBillingStore, sessionUserId } from "@/lib/server/auth";
+import { settleExport } from "@/lib/server/billing/service";
+
+/** Marks a claimed export cancelled (it goes back to the quota). */
+export async function POST(request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
+  const userId = await sessionUserId(request);
+  if (!userId) return Response.json({ error: "Sign in required." }, { status: 401 });
+  const { id } = await context.params;
+  const outcome = await settleExport(getBillingStore(), userId, id, "cancelled", new Date());
+  if (outcome === "not_found") return Response.json({ error: "Unknown export." }, { status: 404 });
+  if (outcome === "already_settled") return Response.json({ error: "Export already settled." }, { status: 409 });
+  return Response.json({ ok: true });
+}

@@ -1,9 +1,12 @@
 "use client";
 
 import { Copy, Download, FileJson, Film } from "lucide-react";
+import { BILLING_ENABLED, claimExport, fetchEntitlement, settleExport } from "@/lib/billing/client";
+import { FREE_EXPORTS } from "@/lib/billing/quota";
 import { buildEdl, copyEdl, downloadBlob, downloadEdl, edlFileName } from "@/lib/export/edl-exporter";
 import { ExportCancelled, exportTrimmed } from "@/lib/export/video-exporter";
 import { formatElapsed } from "@/lib/format-elapsed";
+import { useAccountStore } from "@/store/use-account-store";
 import { useStudioStore } from "@/store/use-studio-store";
 
 let activeExport: AbortController | null = null;
@@ -20,6 +23,7 @@ export function ExportPanel({ onBeforeExport }: { onBeforeExport: () => void }) 
   const setExportState = useStudioStore((state) => state.setExportState);
   const setNotice = useStudioStore((state) => state.setNotice);
   const setError = useStudioStore((state) => state.setError);
+  const account = useAccountStore();
 
   if (!review || !cutList) return null;
   const running = exportState.status === "running";
@@ -27,16 +31,44 @@ export function ExportPanel({ onBeforeExport }: { onBeforeExport: () => void }) 
 
   const start = async () => {
     if (running || nothingKept) return;
+
+    // Billing: reserve an export server-side first (quota is enforced there).
+    let claim: { exportId: string; maxHeight: number | null } | null = null;
+    if (BILLING_ENABLED) {
+      if (account.status !== "signed-in") {
+        account.openSignIn(true);
+        return;
+      }
+      const response = await claimExport();
+      if (!response.ok) {
+        if (response.reason === "signed_out") account.openSignIn(true);
+        else if (response.reason === "quota") account.openPaywall(true);
+        else if (response.reason === "rate_limited") setError("Too many exports at once. Try again in a minute.");
+        else setError("Could not start the export. Check your connection and try again.");
+        return;
+      }
+      claim = { exportId: response.exportId, maxHeight: response.maxHeight };
+      // Show the reserved count right away; it re-syncs after the export settles.
+      account.setEntitlement({
+        plan: response.plan,
+        used: (account.entitlement?.used ?? 0) + 1,
+        remaining: response.remaining,
+        maxHeight: response.maxHeight,
+      });
+    }
+
     onBeforeExport();
     const controller = new AbortController();
     activeExport = controller;
     setExportState({ status: "running", progress: 0, message: null, result: null });
     let lastReport = 0;
+    let succeeded = false;
     try {
       const output = await exportTrimmed({
         media: review.media,
         kept: cutList.kept,
         signal: controller.signal,
+        maxHeight: claim?.maxHeight ?? null,
         onProgress: (progress) => {
           const now = performance.now();
           if (progress < 1 && now - lastReport < 100) return;
@@ -56,6 +88,7 @@ export function ExportPanel({ onBeforeExport }: { onBeforeExport: () => void }) 
           path: output.path,
         },
       });
+      succeeded = true;
     } catch (error) {
       if (error instanceof ExportCancelled) {
         setExportState({ status: "idle", progress: 0, message: "Export cancelled." });
@@ -66,6 +99,11 @@ export function ExportPanel({ onBeforeExport }: { onBeforeExport: () => void }) 
       }
     } finally {
       if (activeExport === controller) activeExport = null;
+      // Charge only finished exports; cancelled or failed ones go back to the quota.
+      if (claim) {
+        await settleExport(claim.exportId, succeeded ? "complete" : "cancel");
+        account.setEntitlement(await fetchEntitlement());
+      }
     }
   };
 
@@ -84,6 +122,7 @@ export function ExportPanel({ onBeforeExport }: { onBeforeExport: () => void }) 
         <Film size={15} aria-hidden />
         {running ? `Exporting ${Math.round(exportState.progress * 100)}%` : "Export trimmed video"}
       </button>
+      <ExportAllowance />
       {running ? (
         <button type="button" className="studio-button studio-button-secondary w-full" onClick={cancelActiveExport}>
           Cancel
@@ -136,6 +175,29 @@ export function ExportPanel({ onBeforeExport }: { onBeforeExport: () => void }) 
         Download the untouched raw take
       </button>
     </section>
+  );
+}
+
+/** "2 of 3 free exports left · 720p" or "Lifetime · full resolution". */
+function ExportAllowance() {
+  const status = useAccountStore((state) => state.status);
+  const entitlement = useAccountStore((state) => state.entitlement);
+  if (!BILLING_ENABLED || status === "disabled") return null;
+  if (status !== "signed-in" || !entitlement) {
+    return (
+      <p className="text-xs text-muted">
+        Sign in to export. Your first <span className="font-num text-ink">{FREE_EXPORTS}</span> exports are free.
+      </p>
+    );
+  }
+  if (entitlement.plan === "lifetime") {
+    return <p className="text-xs text-amber">Lifetime · unlimited, full resolution</p>;
+  }
+  return (
+    <p className="font-num text-xs tabular-nums text-muted">
+      <span className="text-ink">{entitlement.remaining ?? 0}</span> of {FREE_EXPORTS} free exports left ·{" "}
+      {entitlement.maxHeight ?? 720}p
+    </p>
   );
 }
 

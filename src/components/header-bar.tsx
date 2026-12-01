@@ -1,6 +1,7 @@
 "use client";
 
 import { MonitorPlay, Square, X } from "lucide-react";
+import { AccountMenu } from "@/components/account-menu";
 import type { CaptureSource, StudioPhase } from "@/lib/types";
 
 export function HeaderBar({
@@ -81,6 +82,7 @@ export function HeaderBar({
             <X size={16} aria-hidden />
           </button>
         ) : null}
+        <AccountMenu />
       </div>
     </header>
   );
