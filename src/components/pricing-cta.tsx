@@ -5,6 +5,7 @@ import { startCheckout } from "@/components/paywall-dialog";
 import { SignInDialog } from "@/components/sign-in-dialog";
 import { BILLING_ENABLED, PRO_PRICE_LABEL } from "@/lib/billing/client";
 import { useAccountStore } from "@/store/use-account-store";
+import { Button } from "@/components/ui/button";
 
 /** "Get Lifetime": signs in first when needed, then opens Polar checkout. */
 export function PricingCta() {
@@ -19,16 +20,17 @@ export function PricingCta() {
   }, [refresh]);
 
   if (!BILLING_ENABLED) {
-    return <p className="text-sm text-muted">Purchases aren&apos;t open yet.</p>;
+    return <p className="text-sm text-muted-foreground">Purchases aren&apos;t open yet.</p>;
   }
   if (entitlement?.plan === "lifetime") {
     return <p className="text-sm font-semibold text-amber">You have Lifetime. Thank you!</p>;
   }
   return (
     <>
-      <button
-        type="button"
-        className="studio-button studio-button-primary w-full"
+      <Button
+        size="lg"
+        variant="default"
+        className="w-full"
         disabled={pending || status === "loading"}
         onClick={() => {
           if (status !== "signed-in") {
@@ -40,7 +42,7 @@ export function PricingCta() {
         }}
       >
         {pending ? "Opening checkout…" : `Get Lifetime · ${PRO_PRICE_LABEL}`}
-      </button>
+      </Button>
       <SignInDialog />
     </>
   );

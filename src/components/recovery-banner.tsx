@@ -2,6 +2,7 @@
 
 import { formatElapsed } from "@/lib/format-elapsed";
 import type { SessionManifest } from "@/lib/types";
+import { Button } from "@/components/ui/button";
 
 export function RecoveryBanner({
   manifest,
@@ -19,7 +20,12 @@ export function RecoveryBanner({
   const when = new Date(manifest.createdAt);
   const time = Number.isNaN(when.getTime())
     ? ""
-    : when.toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    : when.toLocaleString(undefined, {
+        month: "short",
+        day: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
 
   return (
     <div
@@ -28,25 +34,24 @@ export function RecoveryBanner({
       aria-label="Recover session"
     >
       <p className="mr-auto text-sm leading-5">
-        <span className={`font-semibold ${manifest.finalized ? "text-ink" : "text-accent"}`}>
+        <span className={`font-semibold ${manifest.finalized ? "text-ink" : "text-primary"}`}>
           {manifest.finalized ? "Last session" : "Unfinished session"}
         </span>
-        <span className="font-num text-xs tabular-nums text-muted">
+        <span className="font-num text-xs tabular-nums text-muted-foreground">
           {" "}
-          · {time} · {formatElapsed(manifest.rawDurationSec * 1000)} ·{" "}
-          {manifest.source === "demo" ? "Demo" : "Screen"}
+          · {time} · {formatElapsed(manifest.rawDurationSec * 1000)} · {manifest.source === "demo" ? "Demo" : "Screen"}
         </span>
       </p>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="studio-button studio-button-primary h-8" onClick={onRecover} disabled={busy}>
+        <Button size="lg" variant="default" className="h-8" onClick={onRecover} disabled={busy}>
           {manifest.finalized ? "Reopen" : "Recover last session"}
-        </button>
-        <button type="button" className="studio-button studio-button-secondary h-8" onClick={onDiscard} disabled={busy}>
+        </Button>
+        <Button size="lg" variant="outline" className="h-8" onClick={onDiscard} disabled={busy}>
           Discard
-        </button>
-        <button type="button" className="studio-button studio-button-secondary h-8" onClick={onDismiss} disabled={busy}>
+        </Button>
+        <Button size="lg" variant="outline" className="h-8" onClick={onDismiss} disabled={busy}>
           Not now
-        </button>
+        </Button>
       </div>
     </div>
   );

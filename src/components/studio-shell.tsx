@@ -14,6 +14,7 @@ import { startScreenCapture } from "@/lib/capture/screen-capture";
 import { deleteSession, listSessions, loadSession } from "@/lib/storage/opfs-store";
 import type { ActiveCapture, SessionManifest } from "@/lib/types";
 import { useStudioStore } from "@/store/use-studio-store";
+import { Button } from "@/components/ui/button";
 
 export function StudioShell() {
   const phase = useStudioStore((state) => state.phase);
@@ -114,7 +115,11 @@ export function StudioShell() {
     (capture: ActiveCapture) => {
       sessionRef.current = capture;
       playPreview(capture);
-      begin({ source: capture.source, stream: capture.stream, warning: capture.warning });
+      begin({
+        source: capture.source,
+        stream: capture.stream,
+        warning: capture.warning,
+      });
       if (capture.warning) setNotice(capture.warning);
       setRecoverable(null);
 
@@ -303,7 +308,11 @@ export function StudioShell() {
   const toast = error
     ? { tone: "error" as const, message: error, dismiss: () => setError(null) }
     : notice
-      ? { tone: "notice" as const, message: notice, dismiss: () => setNotice(null) }
+      ? {
+          tone: "notice" as const,
+          message: notice,
+          dismiss: () => setNotice(null),
+        }
       : null;
 
   const reviewing = (phase === "review" || phase === "exporting") && review !== null;
@@ -351,15 +360,13 @@ export function StudioShell() {
               onDemo={demo}
               busy={busy}
             />
-            {phase === "recording" ? (
-              <LiveControlBar live={live} onRetake={retake} onManual={toggleManual} />
-            ) : null}
+            {phase === "recording" ? <LiveControlBar live={live} onRetake={retake} onManual={toggleManual} /> : null}
           </>
         )}
       </main>
       {/* Developer diagnostics (open the studio with ?debug to see them). */}
       {debug ? (
-        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline px-4 py-2.5 font-num text-xs tabular-nums text-muted sm:px-6">
+        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline px-4 py-2.5 font-num text-xs tabular-nums text-muted-foreground sm:px-6">
           <p>
             {resources.liveTracks} live tracks, {resources.audioContexts} audio contexts
           </p>
@@ -376,13 +383,9 @@ export function StudioShell() {
             role={toast.tone === "error" ? "alert" : "status"}
           >
             <p className="leading-5">{toast.message}</p>
-            <button
-              type="button"
-              className="studio-button studio-button-secondary h-8 shrink-0 px-2.5"
-              onClick={toast.dismiss}
-            >
+            <Button size="lg" variant="outline" className="h-8 shrink-0 px-2.5" onClick={toast.dismiss}>
               Dismiss
-            </button>
+            </Button>
           </div>
         </div>
       ) : null}

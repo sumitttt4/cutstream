@@ -15,7 +15,7 @@ const REASON: Record<CutReason, string> = {
 const DOT: Record<CutReason, string> = {
   silence: "bg-amber/70",
   idle: "bg-lavender/80",
-  retake: "bg-accent/70",
+  retake: "bg-primary/70",
   manual: "bg-pink",
 };
 
@@ -33,7 +33,10 @@ export function CutListPanel({ onJump }: { onJump: (time: number) => void }) {
     <section className="flex min-h-0 flex-col gap-3" aria-label="Cut list">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold tracking-[-0.01em]">
-          Cuts <span className="font-num text-xs tabular-nums text-muted">{active}/{cutList.cuts.length}</span>
+          Cuts{" "}
+          <span className="font-num text-xs tabular-nums text-muted-foreground">
+            {active}/{cutList.cuts.length}
+          </span>
         </h2>
         <div className="flex gap-4 text-xs font-semibold">
           <button
@@ -55,7 +58,9 @@ export function CutListPanel({ onJump }: { onJump: (time: number) => void }) {
         </div>
       </div>
       {cutList.cuts.length === 0 ? (
-        <p className="text-xs leading-5 text-muted">No cuts. Lower the threshold or the minimum silence to find more.</p>
+        <p className="text-xs leading-5 text-muted-foreground">
+          No cuts. Lower the threshold or the minimum silence to find more.
+        </p>
       ) : (
         <ul className="max-h-64 overflow-y-auto rounded-control border border-hairline bg-surface">
           {cutList.cuts.map((cut) => (
@@ -66,14 +71,19 @@ export function CutListPanel({ onJump }: { onJump: (time: number) => void }) {
                 onClick={() => onJump(cut.start)}
                 title="Jump to this cut"
               >
-                <span className={`h-2 w-2 shrink-0 rounded-full ${cut.active ? DOT[cut.reason] : "border border-dashed border-accent/60"}`} aria-hidden />
-                <span className={`w-14 shrink-0 font-sans ${cut.active ? "text-ink" : "text-muted line-through"}`}>
+                <span
+                  className={`h-2 w-2 shrink-0 rounded-full ${cut.active ? DOT[cut.reason] : "border border-dashed border-primary/60"}`}
+                  aria-hidden
+                />
+                <span
+                  className={`w-14 shrink-0 font-sans ${cut.active ? "text-ink" : "text-muted-foreground line-through"}`}
+                >
                   {REASON[cut.reason]}
                 </span>
-                <span className="truncate text-muted">
+                <span className="truncate text-muted-foreground">
                   {formatElapsed(cut.start * 1000)}–{formatElapsed(cut.end * 1000)}
                 </span>
-                <span className={`ml-auto shrink-0 ${cut.trimmed ? "text-amber" : "text-muted"}`}>
+                <span className={`ml-auto shrink-0 ${cut.trimmed ? "text-amber" : "text-muted-foreground"}`}>
                   {(cut.end - cut.start).toFixed(1)}s
                 </span>
               </button>

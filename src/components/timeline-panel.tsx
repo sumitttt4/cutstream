@@ -60,10 +60,14 @@ const REASON: Record<CutReason, string> = {
 
 const LANE_META: Record<
   TimelineLane,
-  { label: string; tint: string; icon: ComponentType<{ size?: number; "aria-hidden"?: boolean }> }
+  {
+    label: string;
+    tint: string;
+    icon: ComponentType<{ size?: number; "aria-hidden"?: boolean }>;
+  }
 > = {
   cuts: { label: "Cuts", tint: "text-amber", icon: Scissors },
-  take: { label: "Take", tint: "text-accent", icon: Film },
+  take: { label: "Take", tint: "text-primary", icon: Film },
   audio: { label: "Audio", tint: "text-teal", icon: AudioLines },
 };
 
@@ -122,7 +126,11 @@ export function TimelinePanel({
 
   const [width, setWidth] = useState(0);
   const [fonts, setFonts] = useState({ sans: "sans-serif", num: "sans-serif" });
-  const [hoverCut, setHoverCut] = useState<{ id: string; x: number; label: string } | null>(null);
+  const [hoverCut, setHoverCut] = useState<{
+    id: string;
+    x: number;
+    label: string;
+  } | null>(null);
   const [edge, setEdge] = useState<EdgeTarget | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const lastNudgeAt = useRef(0);
@@ -189,9 +197,7 @@ export function TimelinePanel({
     const css = getComputedStyle(document.body);
     const sans = css.getPropertyValue("--font-manrope").trim();
     const num = css.getPropertyValue("--font-inter").trim();
-    const id = requestAnimationFrame(() =>
-      setFonts({ sans: sans || "sans-serif", num: num || "sans-serif" }),
-    );
+    const id = requestAnimationFrame(() => setFonts({ sans: sans || "sans-serif", num: num || "sans-serif" }));
     return () => cancelAnimationFrame(id);
   }, []);
 
@@ -405,10 +411,7 @@ export function TimelinePanel({
     [baseView, setView],
   );
 
-  const fit = useCallback(
-    (animate: boolean) => setView(fitView(sceneRef.current.rawSec), animate),
-    [setView],
-  );
+  const fit = useCallback((animate: boolean) => setView(fitView(sceneRef.current.rawSec), animate), [setView]);
 
   /** Seeks to the previous/next cut and brings it into view. */
   const jumpCut = useCallback(
@@ -424,8 +427,7 @@ export function TimelinePanel({
       onSeek(target.start);
       const { rawSec: raw, width: w } = sceneRef.current;
       const view = baseView();
-      if (target.start < view.start || target.start > view.end)
-        setView(centerOn(view, target.start, raw, w), true);
+      if (target.start < view.start || target.start > view.end) setView(centerOn(view, target.start, raw, w), true);
     },
     [baseView, onSeek, setView],
   );
@@ -466,7 +468,10 @@ export function TimelinePanel({
       const current = state.selectedEdge;
       const next =
         otherSide && current && cuts.some((cut) => cut.id === current.id)
-          ? { id: current.id, side: current.side === "start" ? ("end" as const) : ("start" as const) }
+          ? {
+              id: current.id,
+              side: current.side === "start" ? ("end" as const) : ("start" as const),
+            }
           : nearestEdge(cuts, state.currentTime);
       if (!next) return;
       const cut = cuts.find((c) => c.id === next.id);
@@ -574,7 +579,11 @@ export function TimelinePanel({
 
   const local = (event: React.PointerEvent<HTMLElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
-    return { x: event.clientX - rect.left, y: event.clientY - rect.top, w: rect.width };
+    return {
+      x: event.clientX - rect.left,
+      y: event.clientY - rect.top,
+      w: rect.width,
+    };
   };
 
   const pinchState = () => {
@@ -718,7 +727,13 @@ export function TimelinePanel({
               const t = useStudioStore.getState().currentTime;
               const anchor = t >= base.start && t <= base.end ? t : (base.start + base.end) / 2;
               const fraction = (anchor - base.start) / Math.max(1e-9, base.end - base.start);
-              setView({ start: anchor - fraction * span, end: anchor + (1 - fraction) * span }, false);
+              setView(
+                {
+                  start: anchor - fraction * span,
+                  end: anchor + (1 - fraction) * span,
+                },
+                false,
+              );
             }}
           />
           <button
@@ -731,7 +746,7 @@ export function TimelinePanel({
           >
             <ZoomIn size={14} aria-hidden />
           </button>
-          <span ref={zoomLabelRef} className="font-num w-9 text-right text-[11px] tabular-nums text-muted">
+          <span ref={zoomLabelRef} className="font-num w-9 text-right text-[11px] tabular-nums text-muted-foreground">
             1.0×
           </span>
           <button
@@ -759,7 +774,7 @@ export function TimelinePanel({
             return (
               <li
                 key={lane.id}
-                className="absolute inset-x-0 flex items-center gap-2 px-3 text-xs font-semibold text-muted"
+                className="absolute inset-x-0 flex items-center gap-2 px-3 text-xs font-semibold text-muted-foreground"
                 style={{ top: lane.top, height: lane.height }}
               >
                 <span className={meta.tint}>
@@ -769,10 +784,7 @@ export function TimelinePanel({
               </li>
             );
           })}
-          <li
-            className="absolute inset-x-0 top-0 border-b border-hairline"
-            style={{ height: RULER_HEIGHT }}
-          />
+          <li className="absolute inset-x-0 top-0 border-b border-hairline" style={{ height: RULER_HEIGHT }} />
         </ul>
 
         <div className="relative min-w-0 flex-1 select-none px-2" style={{ height: TIMELINE_HEIGHT }}>
@@ -838,13 +850,7 @@ export function TimelinePanel({
                 if (pinch.current && pointers.current.size >= 2) {
                   const next = pinchState();
                   if (next && pinch.current.dist > 0) {
-                    const zoomed = zoomAt(
-                      viewRef.current,
-                      next.dist / pinch.current.dist,
-                      next.mid,
-                      rawSec,
-                      w,
-                    );
+                    const zoomed = zoomAt(viewRef.current, next.dist / pinch.current.dist, next.mid, rawSec, w);
                     setView(panBy(zoomed, pinch.current.mid - next.mid, rawSec, w), false);
                     pinch.current = next;
                   }
@@ -886,9 +892,7 @@ export function TimelinePanel({
                     cut.active ? "click to restore" : "restored, click to cut"
                   }`;
                   setHoverCut((current) =>
-                    current?.id === cut.id && Math.abs(current.x - x) < 1
-                      ? current
-                      : { id: cut.id, x, label },
+                    current?.id === cut.id && Math.abs(current.x - x) < 1 ? current : { id: cut.id, x, label },
                   );
                 } else if (hoverCut) {
                   setHoverCut(null);
@@ -900,7 +904,10 @@ export function TimelinePanel({
                 if (pointers.current.size < 2) pinch.current = null;
                 if (trimRef.current) {
                   // The edge you just dragged stays selected for keyboard nudging.
-                  setSelectedEdge({ id: trimRef.current.id, side: trimRef.current.side });
+                  setSelectedEdge({
+                    id: trimRef.current.id,
+                    side: trimRef.current.side,
+                  });
                   trimRef.current = null;
                   setEdge(null);
                   setHoverCut(null);
@@ -971,7 +978,10 @@ export function TimelinePanel({
               }
               // Jump: centre the view on the clicked time, then keep dragging from there.
               setView(centerOn(view, t, rawSec, width), true);
-              minimapDrag.current = { mode: "pan", offset: (view.end - view.start) / 2 };
+              minimapDrag.current = {
+                mode: "pan",
+                offset: (view.end - view.start) / 2,
+              };
             }}
             onPointerMove={(event) => {
               const drag = minimapDrag.current;
@@ -1020,9 +1030,9 @@ export function TimelinePanel({
             accent
           />
         </dl>
-        <p className="hidden text-[11px] text-muted md:block">
-          Ctrl/⌘ scroll zoom · Shift scroll pan · + − zoom · \ fit · [ ] cuts · double-click to frame · drag
-          cut edges to trim · E select edge · ⌥←→ nudge
+        <p className="hidden text-[11px] text-muted-foreground md:block">
+          Ctrl/⌘ scroll zoom · Shift scroll pan · + − zoom · \ fit · [ ] cuts · double-click to frame · drag cut edges
+          to trim · E select edge · ⌥←→ nudge
         </p>
       </div>
     </div>
@@ -1041,16 +1051,15 @@ function prepare(canvas: HTMLCanvasElement | null, width: number, height: number
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (target.isContentEditable || target.tagName === "TEXTAREA" || target.tagName === "SELECT") return true;
-  if (target instanceof HTMLInputElement)
-    return !["range", "checkbox", "radio", "button"].includes(target.type);
+  if (target instanceof HTMLInputElement) return !["range", "checkbox", "radio", "button"].includes(target.type);
   return false;
 }
 
 function Stat({ label, value, accent = false }: { label: string; value: string; accent?: boolean }) {
   return (
     <div className="flex items-baseline gap-1.5">
-      <dt className="text-muted">{label}</dt>
-      <dd className={accent ? "text-accent" : "text-ink"} data-stat={label}>
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className={accent ? "text-primary" : "text-ink"} data-stat={label}>
         {value}
       </dd>
     </div>

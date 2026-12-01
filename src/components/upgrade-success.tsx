@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { fetchEntitlement } from "@/lib/billing/client";
+import { buttonLinkProps } from "@/components/ui/button";
 
 /** Polls until the order webhook has granted Lifetime (usually a few seconds). */
 export function UpgradeSuccess() {
@@ -31,18 +32,18 @@ export function UpgradeSuccess() {
 
   return (
     <div className="studio-enter flex w-full max-w-md flex-col items-center gap-4 rounded-panel border border-hairline bg-surface p-8 text-center">
-      <span className={`h-3 w-3 rounded-full ${state === "active" ? "bg-amber" : "rec-dot bg-accent"}`} aria-hidden />
+      <span className={`h-3 w-3 rounded-full ${state === "active" ? "bg-amber" : "rec-dot bg-primary"}`} aria-hidden />
       <h1 className="text-xl font-bold tracking-[-0.02em]">
         {state === "active" ? "You have CutStream Pro" : "Confirming your purchase…"}
       </h1>
-      <p className="text-sm leading-6 text-muted" role="status">
+      <p className="text-sm leading-6 text-muted-foreground" role="status">
         {state === "active"
           ? "Unlimited exports at full resolution are on. Your saved take reopens from the studio."
           : state === "slow"
             ? "This is taking longer than usual. Your payment is safe; refresh in a minute, or open the studio and it will catch up."
             : "Thanks! This usually takes a few seconds."}
       </p>
-      <Link href="/studio" className="studio-button studio-button-primary">
+      <Link href="/studio" {...buttonLinkProps("default")}>
         Back to the studio
       </Link>
     </div>

@@ -1,11 +1,11 @@
 "use client";
 
-import { X } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 /**
- * Native <dialog> modal: focus trapping, Esc and inert background come from the
- * platform. Enters with a short ease-out (rare, so it may animate); exits instantly.
+ * Glaze modal (Base UI dialog): focus trap, Esc, outside click and an inert
+ * background come from the primitive. Opens on a short ease-out, closes faster.
  */
 export function StudioDialog({
   open,
@@ -20,41 +20,22 @@ export function StudioDialog({
   children: ReactNode;
   labelledBy: string;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-    if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) dialog.close();
-  }, [open]);
-
   return (
-    <dialog
-      ref={ref}
-      aria-labelledby={labelledBy}
-      className="studio-dialog m-auto w-[min(100%-2rem,26rem)] rounded-panel border border-control-line bg-raised p-0 text-ink shadow-[0_24px_64px_rgba(0,0,0,0.6)] backdrop:bg-black/70"
-      onClose={onClose}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
       }}
     >
-      <div className="flex flex-col gap-4 p-5">
-        <div className="flex items-start justify-between gap-4">
-          <h2 id={labelledBy} className="text-base font-bold tracking-[-0.01em]">
-            {title}
-          </h2>
-          <button
-            type="button"
-            className="studio-chip studio-chip-icon -mr-1 -mt-1"
-            onClick={onClose}
-            aria-label="Close"
-          >
-            <X size={14} aria-hidden />
-          </button>
-        </div>
+      <DialogContent
+        aria-labelledby={labelledBy}
+        className="w-[min(100%-2rem,26rem)] max-w-none gap-4 rounded-panel border border-control-line bg-raised p-5 text-ink shadow-[0_24px_64px_rgba(0,0,0,0.6)] ring-0 sm:max-w-none"
+      >
+        <DialogTitle id={labelledBy} className="pr-8 text-base font-bold leading-tight tracking-[-0.01em]">
+          {title}
+        </DialogTitle>
         {children}
-      </div>
-    </dialog>
+      </DialogContent>
+    </Dialog>
   );
 }

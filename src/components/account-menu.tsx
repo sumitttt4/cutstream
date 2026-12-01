@@ -1,43 +1,35 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect } from "react";
 import { PaywallDialog, startCheckout } from "@/components/paywall-dialog";
 import { SignInDialog } from "@/components/sign-in-dialog";
+import { CardIcon, LogoutIcon, RocketIcon, SettingsIcon } from "@/components/ui/animated-icons";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { authClient } from "@/lib/auth-client";
 import { FREE_EXPORTS } from "@/lib/billing/quota";
 import { useAccountStore } from "@/store/use-account-store";
 
-/** Header account control: Sign in, or avatar + plan with a small menu. */
+/** Header account control: Sign in, or avatar + plan with a Glaze dropdown menu. */
 export function AccountMenu() {
   const status = useAccountStore((state) => state.status);
   const user = useAccountStore((state) => state.user);
   const entitlement = useAccountStore((state) => state.entitlement);
   const refresh = useAccountStore((state) => state.refresh);
   const openSignIn = useAccountStore((state) => state.openSignIn);
-  const [menu, setMenu] = useState(false);
   const router = useRouter();
-  const wrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
-
-  useEffect(() => {
-    if (!menu) return;
-    const onDown = (event: PointerEvent) => {
-      if (!wrapRef.current?.contains(event.target as Node)) setMenu(false);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMenu(false);
-    };
-    window.addEventListener("pointerdown", onDown);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("pointerdown", onDown);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [menu]);
 
   if (status === "disabled") return null;
 
@@ -51,57 +43,42 @@ export function AccountMenu() {
   return (
     <>
       {status === "signed-in" && user ? (
-        <div ref={wrapRef} className="relative">
-          <button
-            type="button"
-            className="studio-button studio-button-secondary gap-2 pl-1.5 pr-3"
-            onClick={() => setMenu((open) => !open)}
-            aria-haspopup="menu"
-            aria-expanded={menu}
-          >
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button size="lg" variant="outline" className="gap-2 pl-1.5 pr-3" />}>
             <Avatar user={user} />
-            <span className={`font-num text-xs tabular-nums ${lifetime ? "text-amber" : "text-muted"}`}>
+            <span className={`font-num text-xs tabular-nums ${lifetime ? "text-amber" : "text-muted-foreground"}`}>
               {planLabel}
             </span>
-          </button>
-          {menu ? (
-            <div
-              role="menu"
-              className="studio-enter absolute right-0 top-12 z-30 flex w-60 origin-top-right flex-col rounded-panel border border-control-line bg-raised p-1.5 shadow-[0_16px_40px_rgba(0,0,0,0.55)]"
-            >
-              <p className="truncate px-2.5 pb-2 pt-1.5 text-xs text-muted">{user.email}</p>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" sideOffset={8} className="w-60 p-1.5">
+            <DropdownMenuGroup>
+              <DropdownMenuLabel className="truncate px-2.5 pb-2 pt-1.5 font-normal">{user.email}</DropdownMenuLabel>
               {lifetime ? (
-                <MenuItem onSelect={() => void authClient.customer.portal()}>Manage purchase</MenuItem>
+                <DropdownMenuItem onClick={() => void authClient.customer.portal()}>
+                  <SettingsIcon size={16} aria-hidden />
+                  Manage purchase
+                </DropdownMenuItem>
               ) : (
-                <MenuItem onSelect={() => void startCheckout()}>Get Lifetime</MenuItem>
+                <DropdownMenuItem onClick={() => void startCheckout()}>
+                  <RocketIcon size={16} aria-hidden />
+                  Get Lifetime
+                </DropdownMenuItem>
               )}
-              <MenuItem
-                onSelect={() => {
-                  setMenu(false);
-                  router.push("/pricing");
-                }}
-              >
+              <DropdownMenuItem onClick={() => router.push("/pricing")}>
+                <CardIcon size={16} aria-hidden />
                 Plans
-              </MenuItem>
-              <MenuItem
-                onSelect={() => {
-                  void authClient.signOut().then(() => refresh());
-                }}
-              >
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => void authClient.signOut().then(() => refresh())}>
+                <LogoutIcon size={16} aria-hidden />
                 Sign out
-              </MenuItem>
-            </div>
-          ) : null}
-        </div>
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
       ) : (
-        <button
-          type="button"
-          className="studio-button studio-button-secondary"
-          onClick={() => openSignIn(true)}
-          disabled={status === "loading"}
-        >
+        <Button size="lg" variant="outline" onClick={() => openSignIn(true)} disabled={status === "loading"}>
           Sign in
-        </button>
+        </Button>
       )}
       <SignInDialog />
       <PaywallDialog />
@@ -109,26 +86,15 @@ export function AccountMenu() {
   );
 }
 
-function MenuItem({ children, onSelect }: { children: string; onSelect: () => void }) {
-  return (
-    <button
-      type="button"
-      role="menuitem"
-      className="flex h-9 items-center rounded-[8px] px-2.5 text-left text-sm text-ink transition-colors duration-150 hover:bg-white/[0.06] focus-visible:bg-white/[0.06] focus-visible:outline-none"
-      onClick={onSelect}
-    >
-      {children}
-    </button>
-  );
-}
-
 function Avatar({ user }: { user: { name: string; image: string | null } }) {
   if (user.image) {
-    // eslint-disable-next-line @next/next/no-img-element -- tiny remote avatar; no optimisation needed
-    return <img src={user.image} alt="" className="h-7 w-7 rounded-full" referrerPolicy="no-referrer" />;
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- tiny remote avatar; no optimisation needed
+      <img src={user.image} alt="" className="h-7 w-7 rounded-full" referrerPolicy="no-referrer" />
+    );
   }
   return (
-    <span className="grid h-7 w-7 place-items-center rounded-full bg-accent text-xs font-bold text-white" aria-hidden>
+    <span className="grid h-7 w-7 place-items-center rounded-full bg-primary text-xs font-bold text-white" aria-hidden>
       {user.name.slice(0, 1).toUpperCase()}
     </span>
   );
