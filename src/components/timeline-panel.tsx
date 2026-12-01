@@ -66,7 +66,7 @@ export function TimelinePanel({
   useEffect(() => {
     const css = getComputedStyle(document.body);
     const sans = css.getPropertyValue("--font-manrope").trim();
-    const mono = css.getPropertyValue("--font-geist-mono").trim();
+    const mono = css.getPropertyValue("--font-inter").trim();
     const id = requestAnimationFrame(() =>
       setFonts({ sans: sans || "sans-serif", mono: mono || "monospace" }),
     );
@@ -103,7 +103,7 @@ export function TimelinePanel({
         kept: cutList.kept,
         hoverCutId: hover?.cutId ?? null,
         sansFont: fonts.sans,
-        monoFont: fonts.mono,
+        numFont: fonts.mono,
       }),
     );
     return () => cancelAnimationFrame(raf);
@@ -174,7 +174,7 @@ export function TimelinePanel({
     <div className="flex flex-col overflow-hidden rounded-panel border border-hairline bg-surface">
       <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1 border-b border-hairline px-3 py-2">
         <p className="text-xs font-semibold text-muted">Timeline</p>
-        <dl className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs tabular-nums">
+        <dl className="flex flex-wrap gap-x-4 gap-y-1 font-num text-xs tabular-nums">
           <Stat label="Raw" value={formatElapsed(cutList.rawSec * 1000)} />
           <Stat label="Final edited" value={formatElapsed(cutList.finalSec * 1000)} />
           <Stat
@@ -249,7 +249,7 @@ export function TimelinePanel({
             />
             {hover ? (
               <p
-                className="pointer-events-none absolute bottom-1.5 z-10 whitespace-nowrap rounded-[8px] border border-control-line bg-raised px-2 py-1 font-mono text-[11px] tabular-nums text-ink shadow-[0_8px_24px_rgba(0,0,0,0.5)]"
+                className="pointer-events-none absolute bottom-1.5 z-10 whitespace-nowrap rounded-[8px] border border-control-line bg-raised px-2 py-1 font-num text-[11px] tabular-nums text-ink shadow-[0_8px_24px_rgba(0,0,0,0.5)]"
                 style={{
                   left: Math.max(0, Math.min(hover.x, width - 8)),
                   transform: hover.x > width / 2 ? "translateX(-100%)" : undefined,

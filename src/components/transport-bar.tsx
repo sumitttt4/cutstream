@@ -43,12 +43,13 @@ export function TransportBar({
         <Kbd tone="onAccent">Space</Kbd>
       </button>
 
-      <div className="font-mono text-xs tabular-nums leading-5">
-        <p className="text-ink">
-          {formatElapsed(currentTime * 1000)} <span className="text-muted">/ {formatElapsed(raw * 1000)} raw</span>
+      <div className="font-num tabular-nums">
+        <p className="text-[15px] font-semibold leading-5 text-ink">
+          {formatElapsed(currentTime * 1000)}
+          <span className="font-medium text-muted"> / {formatElapsed(raw * 1000)}</span>
         </p>
-        <p className="text-muted">
-          {formatElapsed(final * 1000)} / {formatElapsed((cutList?.finalSec ?? 0) * 1000)} final
+        <p className="text-[11px] leading-4 text-muted">
+          Final {formatElapsed(final * 1000)} of {formatElapsed((cutList?.finalSec ?? 0) * 1000)}
         </p>
       </div>
 

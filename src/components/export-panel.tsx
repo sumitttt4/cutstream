@@ -91,11 +91,11 @@ export function ExportPanel({ onBeforeExport }: { onBeforeExport: () => void }) 
       ) : null}
       {nothingKept ? <p className="text-xs text-muted">Everything is cut. Restore something to export.</p> : null}
       {exportState.message && exportState.status !== "done" ? (
-        <p className="font-mono text-xs text-muted">{exportState.message}</p>
+        <p className="font-num text-xs text-muted">{exportState.message}</p>
       ) : null}
       {result ? (
         <div className="studio-enter flex flex-col gap-2 rounded-control border border-control-line bg-surface p-3">
-          <p className="font-mono text-xs tabular-nums text-muted">
+          <p className="font-num text-xs tabular-nums text-muted">
             {formatElapsed(result.durationSec * 1000)} · {formatBytes(result.sizeBytes)} ·{" "}
             {result.path === "webcodecs" ? "WebCodecs" : "MediaRecorder"}
           </p>

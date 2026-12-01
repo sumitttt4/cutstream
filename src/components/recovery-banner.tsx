@@ -31,7 +31,7 @@ export function RecoveryBanner({
         <span className={`font-semibold ${manifest.finalized ? "text-ink" : "text-accent"}`}>
           {manifest.finalized ? "Last session" : "Unfinished session"}
         </span>
-        <span className="font-mono text-xs tabular-nums text-muted">
+        <span className="font-num text-xs tabular-nums text-muted">
           {" "}
           · {time} · {formatElapsed(manifest.rawDurationSec * 1000)} ·{" "}
           {manifest.source === "demo" ? "Demo" : "Screen"}

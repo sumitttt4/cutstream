@@ -45,7 +45,7 @@ export function HeaderBar({
         <span className="h-3 w-3 shrink-0 rounded-[4px] bg-accent shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]" aria-hidden />
         <h1 className="text-[15px] font-bold tracking-[-0.02em]">CutStream</h1>
         <p
-          className="inline-flex items-center gap-2 rounded-[8px] border border-control-line bg-surface px-2.5 py-1 font-mono text-xs tabular-nums text-muted"
+          className="inline-flex items-center gap-2 rounded-[8px] border border-control-line bg-surface px-2.5 py-1 font-num text-xs tabular-nums text-muted"
           role="status"
         >
           <span
