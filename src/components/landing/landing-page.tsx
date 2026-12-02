@@ -6,7 +6,10 @@ import recordingShot from "@/assets/landing/recording.jpg";
 import reviewShot from "@/assets/landing/review.jpg";
 import rulesShot from "@/assets/landing/rules.jpg";
 import timelineShot from "@/assets/landing/timeline.jpg";
+import { JsonLd } from "@/components/json-ld";
 import { WaveformShader } from "@/components/landing/waveform-shader";
+import { PRO_PRICE_LABEL } from "@/lib/licence/client";
+import { faqPage, howTo, organization, softwareApplication, webSite } from "@/lib/seo/structured-data";
 import { LEGAL_LINKS } from "@/components/legal-page";
 import { buttonLinkProps } from "@/components/ui/button";
 
@@ -98,7 +101,7 @@ const STEPS = [
     icon: Video,
     index: "Step 1",
     title: "Hit record and just talk.",
-    body: "Share a screen or window. Silence and frozen screens are marked as you go; X drops a fumbled take.",
+    body: "Share a screen or window. X drops a fumbled take, M marks a cut; with Pro, silence and frozen screens are cut as you go.",
   },
   {
     icon: Scissors,
@@ -121,7 +124,7 @@ const STORAGE = [
   { name: "manifest.json", note: "Cuts, trims and rules" },
 ];
 
-const FAQ = [
+export const LANDING_FAQ = [
   {
     q: "Does anything get uploaded?",
     a: "No. Capture, detection, editing and export all run in your browser, and your takes are stored in the browser's private file system. There are no accounts.",
@@ -152,6 +155,15 @@ export function LandingPage() {
   return (
     // overflow-x: clip (not hidden) contains the corner marks at phone widths without breaking the sticky nav.
     <div className="min-h-dvh overflow-x-clip bg-canvas text-ink">
+      <JsonLd
+        data={[
+          softwareApplication(PRO_PRICE_LABEL),
+          organization(),
+          webSite(),
+          howTo("How to record a screen video that is already edited with CutStream", STEPS),
+          faqPage(LANDING_FAQ),
+        ]}
+      />
       <Nav />
       <main className="landing-frame">
         <Hero />
@@ -249,7 +261,9 @@ function Hero() {
           Try the live demo
           <ArrowRight size={16} aria-hidden />
         </Link>
-        <p className="text-sm text-muted-foreground">Free to record, cut by hand and export, with no account. Auto-cut comes with a one-time Pro licence.</p>
+        <p className="text-sm text-muted-foreground">
+          Free to record, cut by hand and export, with no account. Auto-cut comes with a one-time Pro licence.
+        </p>
       </div>
     </section>
   );
@@ -503,7 +517,7 @@ function Faq() {
         </p>
       </div>
       <div className="border-t border-hairline pb-10 lg:mt-24 lg:pb-24">
-        {FAQ.map((item) => (
+        {LANDING_FAQ.map((item) => (
           <details key={item.q} className="landing-faq border-b border-hairline">
             <summary className="flex items-center justify-between gap-4 px-5 py-5 text-[15px] font-medium sm:px-10">
               {item.q}

@@ -4,12 +4,15 @@ import { LEGAL_LINKS } from "@/components/legal-page";
 import { REFUND_DAYS } from "@/lib/site";
 import { Check } from "lucide-react";
 import { PricingCta } from "@/components/pricing-cta";
+import { JsonLd } from "@/components/json-ld";
 import { PRO_PRICE_LABEL } from "@/lib/licence/client";
+import { faqPage, softwareApplication } from "@/lib/seo/structured-data";
 import { buttonLinkProps } from "@/components/ui/button";
 
 export const metadata: Metadata = {
   title: "Pricing · CutStream",
   description: "Free to record, edit and export. A one-time Pro licence adds auto-cut and premium tools.",
+  alternates: { canonical: "/pricing" },
 };
 
 const FREE = [
@@ -51,6 +54,7 @@ const FAQ = [
 export default function PricingPage() {
   return (
     <main className="min-h-dvh bg-canvas px-4 py-10 text-ink sm:px-6 sm:py-16">
+      <JsonLd data={[softwareApplication(PRO_PRICE_LABEL), faqPage(FAQ)]} />
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-12">
         <header className="flex items-center justify-between gap-4">
           <Link href="/" className="-my-1 flex items-center gap-3 py-1">
