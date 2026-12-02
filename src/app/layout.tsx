@@ -1,30 +1,37 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Mono, Instrument_Sans } from "next/font/google";
+import { Geist_Mono, Inter, Manrope } from "next/font/google";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
 import "./globals.css";
 
-const instrument = Instrument_Sans({
+const manrope = Manrope({
   subsets: ["latin"],
-  variable: "--font-instrument",
+  variable: "--font-manrope",
 });
 
-const plex = IBM_Plex_Mono({
+/** Numbers: timers, stats, ruler. Used with tabular figures. */
+const inter = Inter({
   subsets: ["latin"],
-  weight: ["400", "500"],
-  variable: "--font-plex",
+  variable: "--font-inter",
+});
+
+/** Code only (the demo recording's editor). */
+const geistMono = Geist_Mono({
+  subsets: ["latin"],
+  variable: "--font-geist-mono",
 });
 
 export const metadata: Metadata = {
-  title: "CutStream",
-  description:
-    "Browser-native screen recorder that opens a pre-trimmed timeline when you stop.",
+  metadataBase: new URL(SITE_URL),
+  title: SITE_NAME,
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
+  openGraph: { type: "website", siteName: SITE_NAME, url: "/", description: SITE_DESCRIPTION },
+  twitter: { card: "summary_large_image" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="en"
-      className={`${instrument.variable} ${plex.variable} h-full antialiased`}
-    >
+    <html lang="en" className={`dark ${manrope.variable} ${inter.variable} ${geistMono.variable} h-full antialiased`}>
       <body className="min-h-full bg-canvas font-sans text-ink">{children}</body>
     </html>
   );
