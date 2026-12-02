@@ -74,15 +74,19 @@ export function bakeShadow(wallpaper: AnyCanvas, rect: Rect, style: FrameStyle):
   ctx.restore();
 }
 
-/** Draws one frame: wallpaper, then the recording clipped to rounded corners. */
+/** Draws one frame: wallpaper (or black), then the recording clipped to rounded corners. */
 export function composeFrame(
   ctx: AnyContext,
-  wallpaper: AnyCanvas,
+  wallpaper: AnyCanvas | null,
   rect: Rect,
   style: FrameStyle,
   drawRecording: (ctx: AnyContext, rect: Rect) => void,
 ): void {
-  ctx.drawImage(wallpaper, 0, 0);
+  if (wallpaper) ctx.drawImage(wallpaper, 0, 0);
+  else {
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  }
   ctx.save();
   roundedPath(ctx, rect, cornerRadius(rect, style.radius));
   ctx.clip();

@@ -22,6 +22,8 @@ import { bakeShadow, composeFrame, context2d, makeCanvas, paintWallpaper } from 
 import { cappedSize } from "@/lib/export/output-size";
 import { framedRect, type FrameStyle, type Rect } from "@/lib/export/frame-layout";
 import type { KeptSpan } from "@/lib/types";
+import { cameraFor, drawPointerOverlay, planRenders, type CameraPlan } from "@/lib/zoom/camera-plan";
+import { viewRect } from "@/lib/zoom/zoom-planner";
 
 export interface ExportRequest {
   media: Blob;
@@ -32,14 +34,43 @@ export interface ExportRequest {
   maxHeight?: number | null;
   /** Wallpaper behind the recording (padding, rounded corners, shadow). Absent = the raw frame. */
   frame?: { background: BackgroundChoice; style: FrameStyle } | null;
+  /** Auto-zoom and cursor for tab recordings. Absent = no camera moves. */
+  camera?: CameraPlan | null;
 }
 
 /** A prepared wallpaper plus where the recording goes on it; one per export. */
 interface Framer {
-  wallpaper: OffscreenCanvas | HTMLCanvasElement;
+  /** Null: no background, the recording fills the frame. */
+  wallpaper: OffscreenCanvas | HTMLCanvasElement | null;
   canvas: OffscreenCanvas | HTMLCanvasElement;
   rect: Rect;
   style: FrameStyle;
+  camera: CameraPlan | null;
+  sourceWidth: number;
+  sourceHeight: number;
+}
+
+const FULL_FRAME_STYLE: FrameStyle = { padding: 0, radius: 0, shadow: false };
+
+/**
+ * Draws one recording frame at raw time t into the framer's rect: cropped to the
+ * auto-zoom camera when there is one, with the cursor overlay on top.
+ */
+function drawCameraFrame(
+  framer: Framer,
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  rect: Rect,
+  t: number,
+  draw: (sx: number, sy: number, sw: number, sh: number) => void,
+): void {
+  if (!framer.camera) {
+    draw(0, 0, framer.sourceWidth, framer.sourceHeight);
+    return;
+  }
+  const camera = cameraFor(framer.camera, t);
+  const view = viewRect(camera, framer.sourceWidth, framer.sourceHeight);
+  draw(view.sx, view.sy, view.sw, view.sh);
+  drawPointerOverlay(ctx, framer.camera, t, camera, rect);
 }
 
 async function prepareFramer(
@@ -48,13 +79,18 @@ async function prepareFramer(
   height: number,
   sourceWidth: number,
   sourceHeight: number,
+  cameraPlan: CameraPlan | null = null,
 ): Promise<Framer | null> {
-  if (!frame || frame.background.kind === "none") return null;
-  const wallpaper = await paintWallpaper(frame.background, width, height);
-  if (!wallpaper) return null;
-  const rect = framedRect(width, height, sourceWidth, sourceHeight, frame.style.padding);
-  bakeShadow(wallpaper, rect, frame.style);
-  return { wallpaper, canvas: makeCanvas(width, height), rect, style: frame.style };
+  const camera = planRenders(cameraPlan) ? cameraPlan : null;
+  const wallpaper =
+    frame && frame.background.kind !== "none" ? await paintWallpaper(frame.background, width, height) : null;
+  if (!wallpaper && !camera) return null;
+  const style = wallpaper && frame ? frame.style : FULL_FRAME_STYLE;
+  const rect = wallpaper
+    ? framedRect(width, height, sourceWidth, sourceHeight, style.padding)
+    : { x: 0, y: 0, width, height };
+  if (wallpaper) bakeShadow(wallpaper, rect, style);
+  return { wallpaper, canvas: makeCanvas(width, height), rect, style, camera, sourceWidth, sourceHeight };
 }
 
 export interface ExportedVideo {
@@ -99,6 +135,7 @@ async function exportWithWebCodecs({
   signal,
   maxHeight = null,
   frame = null,
+  camera = null,
 }: ExportRequest): Promise<ExportedVideo> {
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(media) });
   try {
@@ -109,7 +146,7 @@ async function exportWithWebCodecs({
 
     const source = { width: await videoTrack.getCodedWidth(), height: await videoTrack.getCodedHeight() };
     const { width, height } = cappedSize(source.width, source.height, maxHeight);
-    const framer = await prepareFramer(frame, width, height, source.width, source.height);
+    const framer = await prepareFramer(frame, width, height, source.width, source.height, camera);
     // With a wallpaper the frames are composed at output size, so the encoder never resizes.
     const resize = !framer && (width !== source.width || height !== source.height);
     const channels = decodableAudio ? await decodableAudio.getNumberOfChannels() : 0;
@@ -253,8 +290,11 @@ async function copyVideo(
       const timestamp = offset + local;
       const duration = Math.max(1 / 240, until - local);
       if (framer && ctx) {
+        const rawTime = sample.timestamp;
         composeFrame(ctx, framer.wallpaper, framer.rect, framer.style, (c, r) =>
-          sample.draw(c, r.x, r.y, r.width, r.height),
+          drawCameraFrame(framer, c, r, rawTime, (sx, sy, sw, sh) =>
+            sample.draw(c, sx, sy, sw, sh, r.x, r.y, r.width, r.height),
+          ),
         );
         const framed = new VideoSample(framer.canvas, { timestamp, duration });
         try {
@@ -329,6 +369,7 @@ async function exportWithMediaRecorder({
   signal,
   maxHeight = null,
   frame = null,
+  camera = null,
 }: ExportRequest): Promise<ExportedVideo> {
   if (typeof MediaRecorder === "undefined") throw new Error("This browser cannot export video.");
   const url = URL.createObjectURL(media);
@@ -344,11 +385,13 @@ async function exportWithMediaRecorder({
   canvas.height = size.height;
   const ctx = canvas.getContext("2d", { alpha: false });
   if (!ctx) throw new Error("Could not create the export canvas.");
-  const framer = await prepareFramer(frame, canvas.width, canvas.height, video.videoWidth, video.videoHeight);
+  const framer = await prepareFramer(frame, canvas.width, canvas.height, video.videoWidth, video.videoHeight, camera);
   const paint = () => {
     if (framer) {
       composeFrame(ctx, framer.wallpaper, framer.rect, framer.style, (c, r) =>
-        c.drawImage(video, r.x, r.y, r.width, r.height),
+        drawCameraFrame(framer, c, r, video.currentTime, (sx, sy, sw, sh) =>
+          c.drawImage(video, sx, sy, sw, sh, r.x, r.y, r.width, r.height),
+        ),
       );
     } else {
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height);

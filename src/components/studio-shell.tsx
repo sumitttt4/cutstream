@@ -10,7 +10,10 @@ import { startDemoSimulator } from "@/lib/capture/demo-simulator";
 import { captureErrorMessage } from "@/lib/capture/errors";
 import { startRecordingSession, type RecordingSession } from "@/lib/capture/recording-session";
 import { getCaptureResourceSnapshot, subscribeCaptureResources } from "@/lib/capture/resources";
+import { detectExtension, startPointerCapture, type PointerCapture } from "@/lib/capture/extension-bridge";
 import { startScreenCapture } from "@/lib/capture/screen-capture";
+import { saveManifest } from "@/lib/storage/opfs-store";
+import { buildPointerTrack } from "@/lib/zoom/pointer-track";
 import { deleteSession, listSessions, loadSession } from "@/lib/storage/opfs-store";
 import type { ActiveCapture, SessionManifest } from "@/lib/types";
 import { useStudioStore } from "@/store/use-studio-store";
@@ -40,6 +43,9 @@ export function StudioShell() {
   const sessionRef = useRef<ActiveCapture | null>(null);
   const recordingRef = useRef<RecordingSession | null>(null);
   const tokenRef = useRef(0);
+  const pointerRef = useRef<PointerCapture | null>(null);
+  /** Version of the CutStream extension in this browser, or null. */
+  const [extensionVersion, setExtensionVersion] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [busy, setBusy] = useState(false);
   const [finishing, setFinishing] = useState(false);
@@ -81,6 +87,8 @@ export function StudioShell() {
     tokenRef.current += 1;
     const capture = sessionRef.current;
     const recording = recordingRef.current;
+    const collected = pointerRef.current?.stop() ?? capture?.pointerEvents?.() ?? null;
+    pointerRef.current = null;
     sessionRef.current = null;
     recordingRef.current = null;
     setBusy(false);
@@ -95,8 +103,16 @@ export function StudioShell() {
 
     setFinishing(true);
     try {
-      const data = await recording.finish(useStudioStore.getState().rules);
+      let data = await recording.finish(useStudioStore.getState().rules);
       capture?.stop();
+      // Tab recordings with the extension: keep the pointer track for auto-zoom.
+      const pointer = collected
+        ? buildPointerTrack(collected.events, recording.mediaEpochMs, data.manifest.rawDurationSec, collected.viewport)
+        : null;
+      if (pointer) {
+        data = { ...data, manifest: { ...data.manifest, pointer } };
+        void saveManifest(data.manifest).catch(() => undefined);
+      }
       if (data.media.size === 0) {
         end();
         setNotice("The take was too short to keep.");
@@ -116,6 +132,8 @@ export function StudioShell() {
   const adopt = useCallback(
     (capture: ActiveCapture) => {
       sessionRef.current = capture;
+      pointerRef.current?.stop();
+      pointerRef.current = capture.source === "screen" ? startPointerCapture(capture.stream.getVideoTracks()[0]) : null;
       playPreview(capture);
       begin({
         source: capture.source,
@@ -158,6 +176,7 @@ export function StudioShell() {
     setError(null);
 
     void startScreenCapture({
+      preferTab: extensionVersion !== null,
       onScreenShareEnded: () => {
         if (tokenRef.current !== token) return;
         setNotice("Screen sharing ended.");
@@ -178,7 +197,7 @@ export function StudioShell() {
       .finally(() => {
         if (tokenRef.current === token) setBusy(false);
       });
-  }, [adopt, busy, finishing, setError, setNotice, stop]);
+  }, [adopt, busy, extensionVersion, finishing, setError, setNotice, stop]);
 
   const demo = useCallback(() => {
     if (busy || finishing) return;
@@ -228,6 +247,17 @@ export function StudioShell() {
 
   // Load this browser's Pro licence (and recheck it once a day).
   useEffect(() => bootLicence(), []);
+
+  // The extension adds auto-zoom to tab recordings; note whether it's here.
+  useEffect(() => {
+    let cancelled = false;
+    void detectExtension().then((version) => {
+      if (!cancelled) setExtensionVersion(version);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Offer the newest saved session on load.
   useEffect(() => {

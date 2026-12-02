@@ -4,23 +4,20 @@ import { watchTrack, releaseTrack } from "@/lib/capture/resources";
 
 export interface ScreenCaptureOptions {
   onScreenShareEnded?: () => void;
+  /** Open Chrome's picker on the tab list (the extension can auto-zoom tabs). */
+  preferTab?: boolean;
 }
 
-export async function startScreenCapture(
-  options: ScreenCaptureOptions = {},
-): Promise<ActiveCapture> {
+export async function startScreenCapture(options: ScreenCaptureOptions = {}): Promise<ActiveCapture> {
   if (typeof navigator === "undefined" || !navigator.mediaDevices?.getDisplayMedia) {
-    throw new CaptureError(
-      "Screen capture is not available in this browser.",
-      "unavailable",
-    );
+    throw new CaptureError("Screen capture is not available in this browser.", "unavailable");
   }
 
   let display: MediaStream | null = null;
   let microphone: MediaStream | null = null;
 
   try {
-    display = await requestDisplay();
+    display = await requestDisplay(options.preferTab ?? false);
     const videoTrack = display.getVideoTracks()[0];
     if (!videoTrack) {
       throw new CaptureError("The screen share did not include video.", "failed");
@@ -41,10 +38,7 @@ export async function startScreenCapture(
       warning = microphoneWarning(error, display.getAudioTracks().length > 0);
     }
 
-    const audioTracks = [
-      ...display.getAudioTracks(),
-      ...(microphone?.getAudioTracks() ?? []),
-    ];
+    const audioTracks = [...display.getAudioTracks(), ...(microphone?.getAudioTracks() ?? [])];
     for (const track of [videoTrack, ...audioTracks]) watchTrack(track);
 
     try {
@@ -87,26 +81,26 @@ export async function startScreenCapture(
   }
 }
 
-async function requestDisplay(): Promise<MediaStream> {
-  const video: MediaTrackConstraints = {
+async function requestDisplay(preferTab: boolean): Promise<MediaStream> {
+  const video: MediaTrackConstraints & { displaySurface?: string } = {
     frameRate: { ideal: 30, max: 30 },
     width: { ideal: 1920 },
     height: { ideal: 1080 },
+    ...(preferTab ? { displaySurface: "browser" } : {}),
   };
+  // Chrome-only hints: never offer the studio tab itself, let people switch tabs mid-take.
+  const hints = preferTab ? { selfBrowserSurface: "exclude", surfaceSwitching: "include" } : {};
 
   try {
-    return await navigator.mediaDevices.getDisplayMedia({ video, audio: true });
+    return await navigator.mediaDevices.getDisplayMedia({ video, audio: true, ...hints } as DisplayMediaStreamOptions);
   } catch (error) {
     if (!shouldRetryWithoutAudio(error)) throw error;
-    return navigator.mediaDevices.getDisplayMedia({ video, audio: false });
+    return navigator.mediaDevices.getDisplayMedia({ video, audio: false, ...hints } as DisplayMediaStreamOptions);
   }
 }
 
 function shouldRetryWithoutAudio(error: unknown): boolean {
-  return (
-    error instanceof DOMException &&
-    (error.name === "NotSupportedError" || error.name === "OverconstrainedError")
-  );
+  return error instanceof DOMException && (error.name === "NotSupportedError" || error.name === "OverconstrainedError");
 }
 
 function microphoneWarning(error: unknown, hasSystemAudio: boolean): string {
@@ -116,16 +110,12 @@ function microphoneWarning(error: unknown, hasSystemAudio: boolean): string {
       : error instanceof DOMException && error.name === "NotAllowedError"
         ? "Microphone permission was denied."
         : "The microphone could not be opened.";
-  return hasSystemAudio
-    ? `${reason} Screen audio is still on.`
-    : `${reason} This recording has no microphone.`;
+  return hasSystemAudio ? `${reason} Screen audio is still on.` : `${reason} This recording has no microphone.`;
 }
 
 function screenErrorMessage(error: unknown): string {
   if (!(error instanceof DOMException)) {
-    return error instanceof Error && error.message
-      ? error.message
-      : "Screen capture failed.";
+    return error instanceof Error && error.message ? error.message : "Screen capture failed.";
   }
 
   switch (error.name) {

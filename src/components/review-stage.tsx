@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject as Ref } from "react";
 import type { RefObject } from "react";
 import { cancelActiveExport } from "@/components/export-panel";
 import { sceneDataUrl } from "@/lib/backgrounds/wallpaper-canvas";
+import { useCameraPlan } from "@/components/use-camera-plan";
 import { framedRect } from "@/lib/export/frame-layout";
+import { cameraFor, drawPointerOverlay, normalisedView, planRenders, type CameraPlan } from "@/lib/zoom/camera-plan";
 import { NO_BACKGROUND } from "@/lib/backgrounds/types";
 import { useFrameStore } from "@/store/use-frame-store";
 import { useLicenceStore } from "@/store/use-licence-store";
@@ -45,6 +47,12 @@ export function ReviewStage({
 
   const exporting = exportState.status === "running";
   const preview = useFramePreview(source);
+  const { plan: cameraPlan } = useCameraPlan();
+  const zooming = planRenders(cameraPlan);
+  const overlayRef = useRef<HTMLCanvasElement>(null);
+  // Where the recording sits in the stage: framed, or its own aspect (for zoom maths), or filling it.
+  const box: CSSProperties | undefined = preview?.video ?? (zooming && source ? outputBox(source) : undefined);
+  useCameraPreview(videoRef, overlayRef, zooming ? cameraPlan : null);
 
   return (
     <div
@@ -52,18 +60,26 @@ export function ReviewStage({
       data-framed={preview ? "" : undefined}
     >
       {preview ? <div aria-hidden className="absolute [image-rendering:pixelated]" style={preview.wallpaper} /> : null}
-      <video
-        ref={videoRef}
-        src={mediaUrl}
-        className={preview ? "absolute object-fill" : "h-full w-full object-contain"}
-        style={preview?.video}
-        playsInline
-        preload="auto"
-        onLoadedMetadata={(event) => {
-          const { videoWidth, videoHeight } = event.currentTarget;
-          if (videoWidth > 0 && videoHeight > 0) setSource({ width: videoWidth, height: videoHeight });
-        }}
-      />
+      <div
+        className={box ? "absolute overflow-hidden" : "absolute inset-0"}
+        style={box}
+        data-zooming={zooming ? "" : undefined}
+      >
+        <video
+          ref={videoRef}
+          src={mediaUrl}
+          className={`h-full w-full ${box ? "object-fill" : "object-contain"}`}
+          playsInline
+          preload="auto"
+          onLoadedMetadata={(event) => {
+            const { videoWidth, videoHeight } = event.currentTarget;
+            if (videoWidth > 0 && videoHeight > 0) setSource({ width: videoWidth, height: videoHeight });
+          }}
+        />
+        {zooming ? (
+          <canvas ref={overlayRef} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" />
+        ) : null}
+      </div>
       <p className="pointer-events-none absolute bottom-2.5 left-2.5 rounded-[6px] border border-control-line bg-black/70 px-1.5 py-0.5 font-num text-[10px] uppercase tracking-wide text-muted-foreground backdrop-blur-sm">
         {mode === "auto" ? "Auto-cut preview" : "Original raw"}
       </p>
@@ -136,4 +152,66 @@ function useFramePreview(source: { width: number; height: number } | null) {
     boxShadow: style.shadow ? "0 1.2cqw 3.5cqw rgba(0,0,0,0.55)" : undefined,
   };
   return { wallpaper, video };
+}
+
+/** The source's own aspect, contained in the 16:9 stage, as percentages. */
+function outputBox(source: { width: number; height: number }): CSSProperties {
+  const out = framedRect(1600, 900, source.width, source.height, 0);
+  return {
+    left: `${(out.x / 1600) * 100}%`,
+    top: `${(out.y / 900) * 100}%`,
+    width: `${(out.width / 1600) * 100}%`,
+    height: `${(out.height / 900) * 100}%`,
+  };
+}
+
+/**
+ * Live auto-zoom in the player: every animation frame, crops the video to the
+ * camera for its current time (a CSS transform, no re-render) and draws the
+ * smoothed cursor and click ripples on a canvas above it.
+ */
+function useCameraPreview(
+  videoRef: Ref<HTMLVideoElement | null>,
+  overlayRef: Ref<HTMLCanvasElement | null>,
+  plan: CameraPlan | null,
+) {
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (!plan) {
+      video.style.transform = "";
+      return;
+    }
+    let raf = 0;
+    const frame = () => {
+      const t = video.currentTime;
+      const camera = cameraFor(plan, t);
+      const view = normalisedView(camera);
+      video.style.transformOrigin = "0 0";
+      video.style.transform =
+        camera.scale > 1.0005 ? `scale(${1 / view.w}) translate(${-view.x * 100}%, ${-view.y * 100}%)` : "";
+      const canvas = overlayRef.current;
+      if (canvas) {
+        const rect = canvas.getBoundingClientRect();
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const width = Math.max(1, Math.round(rect.width * dpr));
+        const height = Math.max(1, Math.round(rect.height * dpr));
+        if (canvas.width !== width || canvas.height !== height) {
+          canvas.width = width;
+          canvas.height = height;
+        }
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.clearRect(0, 0, width, height);
+          drawPointerOverlay(ctx, plan, t, camera, { x: 0, y: 0, width, height });
+        }
+      }
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(raf);
+      video.style.transform = "";
+    };
+  }, [videoRef, overlayRef, plan]);
 }

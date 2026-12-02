@@ -142,6 +142,10 @@ export const LANDING_FAQ = [
     a: "No. Pro is a one-time licence: auto-cut for silence and idle screens, auto threshold and export backgrounds. Activate it with your licence key; there is nothing to cancel.",
   },
   {
+    q: "Does it zoom in on clicks, like Screen Studio?",
+    a: "Yes, for Chrome tabs. Install the free CutStream extension, record a tab, and Pro zooms in on your clicks and typing with a smooth cursor. Every zoom can be removed in review. Whole-screen recordings can't see the pointer, so they don't zoom.",
+  },
+  {
     q: "What happens if my tab crashes mid-take?",
     a: "The take is written to disk every second. Reopen CutStream and the recovery banner brings it back with its cuts.",
   },

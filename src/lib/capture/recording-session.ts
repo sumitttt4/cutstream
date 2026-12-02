@@ -10,6 +10,8 @@ export interface RecordingSession {
   readonly id: string;
   /** False when OPFS is unavailable and the take lives in memory only. */
   readonly persistent: boolean;
+  /** Wall-clock epoch ms of media t = 0, to align events from other tabs. */
+  readonly mediaEpochMs: number;
   snapshot: (rules: DetectorRules, autoCut?: boolean) => LiveSnapshot;
   markRetake: () => void;
   toggleManual: () => void;
@@ -23,10 +25,7 @@ export interface RecordingSession {
  * One take: the raw recorder (untouched media, chunked to OPFS) plus the live
  * detector on the same clock, with envelopes + manifest flushed every 2 s.
  */
-export async function startRecordingSession(
-  capture: ActiveCapture,
-  rules: DetectorRules,
-): Promise<RecordingSession> {
+export async function startRecordingSession(capture: ActiveCapture, rules: DetectorRules): Promise<RecordingSession> {
   const id = createId();
   await pruneSessions(KEEP_SESSIONS - 1).catch(() => undefined);
   const writer = await openSessionWriter(id);
@@ -74,6 +73,7 @@ export async function startRecordingSession(
   return {
     id,
     persistent: writer !== null && recorder.persisted(),
+    mediaEpochMs: performance.timeOrigin + recorder.startedAt,
     snapshot(currentRules, autoCut = true) {
       latestRules = currentRules;
       return detector.snapshot(currentRules, [], autoCut);

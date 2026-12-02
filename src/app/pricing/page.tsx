@@ -29,6 +29,7 @@ const PRO = [
   "Auto-cut silence and idle screens, live while you record",
   "Tunable rules and auto threshold for each take",
   "Export backgrounds: dithered scenes or your own image",
+  "Auto-zoom on clicks and typing, with a smooth cursor (Chrome extension)",
   "Every future Pro feature",
 ];
 

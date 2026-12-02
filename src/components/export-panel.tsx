@@ -6,6 +6,7 @@ import { buildEdl, copyEdl, downloadBlob, downloadEdl, edlFileName } from "@/lib
 import { ExportCancelled, exportTrimmed } from "@/lib/export/video-exporter";
 import { formatElapsed } from "@/lib/format-elapsed";
 import { useLicenceStore } from "@/store/use-licence-store";
+import { useCameraPlan } from "@/components/use-camera-plan";
 import { useFrameStore } from "@/store/use-frame-store";
 import { useStudioStore } from "@/store/use-studio-store";
 import { BackgroundPicker } from "@/components/background-picker";
@@ -26,6 +27,7 @@ export function ExportPanel({ onBeforeExport }: { onBeforeExport: () => void }) 
   const setExportState = useStudioStore((state) => state.setExportState);
   const setNotice = useStudioStore((state) => state.setNotice);
   const setError = useStudioStore((state) => state.setError);
+  const { plan: cameraPlan } = useCameraPlan();
 
   if (!review || !cutList) return null;
   const running = exportState.status === "running";
@@ -55,6 +57,7 @@ export function ExportPanel({ onBeforeExport }: { onBeforeExport: () => void }) 
           const pro = useLicenceStore.getState().plan === "pro";
           return pro && background.kind !== "none" ? { background, style } : null;
         })(),
+        camera: cameraPlan,
         onProgress: (progress) => {
           const now = performance.now();
           if (progress < 1 && now - lastReport < 100) return;
