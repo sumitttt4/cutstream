@@ -22,6 +22,7 @@ import { bakeShadow, composeFrame, context2d, makeCanvas, paintWallpaper } from 
 import { DEFAULT_EXPORT_LAYOUT, outputSize, type ExportLayout } from "@/lib/export/aspect";
 import { viewAt, type ViewPlan } from "@/lib/export/view-plan";
 import { outputLength } from "@/lib/edit/speed";
+import { drawShortcut, shortcutAt } from "@/lib/zoom/keystrokes";
 import { framedRect, type FrameStyle, type Rect } from "@/lib/export/frame-layout";
 import {
   blurActive,
@@ -161,6 +162,12 @@ function drawCameraFrame(
   }
   if (framer.camera) drawPointerOverlay(ctx, framer.camera, t, view, rect);
   bubbleDraw?.(ctx, rect);
+  const press = framer.camera?.shortcuts ? shortcutAt(framer.camera.shortcuts, t) : null;
+  if (press) {
+    // Opposite the captions when they sit at the bottom.
+    const position = framer.captions?.position === "bottom" ? "top" : "bottom";
+    drawShortcut(ctx, rect, press.label, press.opacity, position, framer.captionFont);
+  }
   if (framer.captions) {
     const cue = cueAt(framer.captions.cues, t);
     if (cue) drawCaption(ctx, rect, cue.text, framer.captions.style, framer.captions.position, framer.captionFont);

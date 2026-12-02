@@ -15,6 +15,8 @@ export interface LiveSnapshot {
   levelDb: number | null;
   diffPct: number | null;
   manualOpenAt: number | null;
+  /** Set while paused: when the pause began (the paused stretch becomes a cut). */
+  pausedAt: number | null;
   hasAudio: boolean;
   hasVideo: boolean;
 }
@@ -28,6 +30,8 @@ export interface LiveDetector {
   markRetake: () => void;
   /** M: open a manual cut, or close the open one. Returns whether a cut is now open. */
   toggleManual: () => boolean;
+  /** P: pause (open a "paused" cut) or resume (close it). Returns whether paused. */
+  togglePause: () => boolean;
   /** `autoCut` false keeps only retake/manual cuts (free plan). */
   snapshot: (rules: DetectorRules, disabledCutIds?: string[], autoCut?: boolean) => LiveSnapshot;
   /** Copies of both envelopes, for persistence. */
@@ -49,10 +53,7 @@ export interface LiveDetectorOptions {
   origin?: number;
 }
 
-export async function startLiveDetector(
-  stream: MediaStream,
-  options: LiveDetectorOptions = {},
-): Promise<LiveDetector> {
+export async function startLiveDetector(stream: MediaStream, options: LiveDetectorOptions = {}): Promise<LiveDetector> {
   const hopSec = HOP_SEC;
   const audioEnvelope = new EnvelopeBuffer(SILENCE_FLOOR_DB);
   const motionEnvelope = new EnvelopeBuffer(0);
@@ -63,6 +64,7 @@ export async function startLiveDetector(
   const startedAt = options.origin ?? performance.now();
   let stoppedAt: number | null = null;
   let manualOpenAt: number | null = null;
+  let pausedAt: number | null = null;
   let latestDb: number | null = null;
   let latestDiff: number | null = null;
 
@@ -108,12 +110,21 @@ export async function startLiveDetector(
       manualOpenAt = null;
       return false;
     },
+    togglePause() {
+      const now = elapsedSec();
+      if (pausedAt === null) {
+        pausedAt = now;
+        return true;
+      }
+      if (now > pausedAt) edits.push({ start: pausedAt, end: now, reason: "paused" });
+      pausedAt = null;
+      return false;
+    },
     snapshot(rules, disabledCutIds = [], autoCut = true) {
       const now = elapsedSec();
-      const open: DetectedSpan[] =
-        manualOpenAt !== null && now > manualOpenAt
-          ? [{ start: manualOpenAt, end: now, reason: "manual" }]
-          : [];
+      const open: DetectedSpan[] = [];
+      if (manualOpenAt !== null && now > manualOpenAt) open.push({ start: manualOpenAt, end: now, reason: "manual" });
+      if (pausedAt !== null && now > pausedAt) open.push({ start: pausedAt, end: now, reason: "paused" });
       const cutList = analyzeSession(
         {
           audioEnvelope: audioEnvelope.view(),
@@ -130,6 +141,7 @@ export async function startLiveDetector(
         levelDb: latestDb,
         diffPct: latestDiff,
         manualOpenAt,
+        pausedAt,
         hasAudio,
         hasVideo,
       };
@@ -148,6 +160,8 @@ export async function startLiveDetector(
         edits.push({ start: manualOpenAt, end, reason: "manual" });
       }
       manualOpenAt = null;
+      if (pausedAt !== null && end > pausedAt) edits.push({ start: pausedAt, end, reason: "paused" });
+      pausedAt = null;
       sampler?.stop();
       audioTap?.stop();
     },
@@ -182,9 +196,7 @@ async function startAudioTap(
 
   try {
     if (!audio.audioWorklet) throw new Error("AudioWorklet unavailable");
-    const url = URL.createObjectURL(
-      new Blob([ENVELOPE_WORKLET_SOURCE], { type: "text/javascript" }),
-    );
+    const url = URL.createObjectURL(new Blob([ENVELOPE_WORKLET_SOURCE], { type: "text/javascript" }));
     try {
       await audio.audioWorklet.addModule(url);
     } finally {

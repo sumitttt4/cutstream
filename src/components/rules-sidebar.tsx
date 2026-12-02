@@ -203,7 +203,7 @@ export function RulesSidebar() {
             )}
           </p>
           <p className="text-xs leading-5 text-muted-foreground">
-            You can still cut by hand with Cut here (S), Cut last 5 s (X) and Manual cut (M).
+            You can still cut by hand with Pause (P), Cut here (S), Cut last 5 s (X) and Manual cut (M).
           </p>
           <Button
             size="lg"

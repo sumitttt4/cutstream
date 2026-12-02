@@ -21,6 +21,7 @@ const FREE = [
   "Cut by hand while you record: Cut last 5 s, Manual cut",
   "Full review timeline: Cut here, trim, zoom, undo",
   "Crop, blur areas and speed-up sections",
+  "Pause and resume while you record",
   "Webcam bubble: circle, rounded or square, in any corner",
   "Unlimited exports at full resolution, no watermark",
   "Vertical, square and 4:5 formats, plus GIF export",
@@ -34,7 +35,7 @@ const PRO = [
   "Captions from your voice, made on your device, plus SRT and VTT files",
   "Tunable rules and auto threshold for each take",
   "Export backgrounds: dithered scenes or your own image",
-  "Auto-zoom on clicks and typing, with a smooth cursor (Chrome extension)",
+  "Auto-zoom on clicks and typing, a smooth cursor and shortcut overlays (Chrome extension)",
   "Every future Pro feature",
 ];
 

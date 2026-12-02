@@ -31,7 +31,7 @@ export function AutoZoomPanel({ onJump }: { onJump: (time: number) => void }) {
         </h2>
         <p className="text-xs leading-5 text-muted-foreground">
           Record a Chrome tab with the CutStream extension installed and the take zooms in on your clicks and typing,
-          with a smooth cursor.
+          with a smooth cursor and your keyboard shortcuts.
         </p>
         {EXTENSION_URL ? (
           <a
@@ -83,10 +83,19 @@ export function AutoZoomPanel({ onJump }: { onJump: (time: number) => void }) {
       )}
 
       <div className={`flex flex-col gap-4 ${allowed ? "" : "pointer-events-none opacity-45"}`} inert={!allowed}>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-3 gap-2">
           <Switch label="Zoom" checked={zoom.enabled} disabled={busy} onChange={(enabled) => setZoom({ enabled })} />
           <Switch label="Cursor" checked={zoom.cursor} disabled={busy} onChange={(cursor) => setZoom({ cursor })} />
+          <Switch
+            label="Keys"
+            checked={zoom.keystrokes !== false}
+            disabled={busy}
+            onChange={(keystrokes) => setZoom({ keystrokes })}
+          />
         </div>
+        <p className="-mt-2 text-xs leading-5 text-muted-foreground">
+          Keys shows shortcuts like ⌘S over the video. Typed text is never recorded.
+        </p>
         <RangeSlider
           label="Zoom level"
           value={zoom.scale}

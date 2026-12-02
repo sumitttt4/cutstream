@@ -281,6 +281,13 @@ export function StudioShell() {
     setLive(recording.snapshot(useStudioStore.getState().rules, liveAutoCut()));
   }, [setLive]);
 
+  const togglePause = useCallback(() => {
+    const recording = recordingRef.current;
+    if (!recording) return;
+    recording.togglePause();
+    setLive(recording.snapshot(useStudioStore.getState().rules, liveAutoCut()));
+  }, [setLive]);
+
   const recover = useCallback(
     (manifest: SessionManifest) => {
       setRecovering(true);
@@ -380,11 +387,14 @@ export function StudioShell() {
       } else if (key === "m") {
         event.preventDefault();
         toggleManual();
+      } else if (key === "p") {
+        event.preventDefault();
+        togglePause();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [phase, retake, stop, toggleManual]);
+  }, [phase, retake, stop, toggleManual, togglePause]);
 
   useEffect(() => {
     if (!notice) return;
@@ -447,8 +457,11 @@ export function StudioShell() {
               onDemo={demo}
               busy={busy}
               cameraStream={cameraStream}
+              paused={phase === "recording" && live?.pausedAt != null}
             />
-            {phase === "recording" ? <LiveControlBar live={live} onRetake={retake} onManual={toggleManual} /> : null}
+            {phase === "recording" ? (
+              <LiveControlBar live={live} onRetake={retake} onManual={toggleManual} onPause={togglePause} />
+            ) : null}
           </>
         )}
       </main>

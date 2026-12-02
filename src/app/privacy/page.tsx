@@ -36,9 +36,10 @@ export default function PrivacyPage() {
       <LegalSection title="The browser extension">
         <p>
           The optional CutStream extension only acts on the tab you choose to record. While you record it, the
-          extension sends that tab&apos;s pointer position, clicks, scrolls and the position where you type (never what
-          you type) to the CutStream studio in your own browser. The data is saved with your take in the browser and
-          used for auto-zoom. It never reaches our servers.
+          extension sends that tab&apos;s pointer position, clicks, scrolls, the position where you type (never what
+          you type) and keyboard shortcuts that use Ctrl or ⌘, such as ⌘S, to the CutStream studio in your own
+          browser. Plain keys and anything typed in a password field are never sent. The data is saved with your take
+          in the browser and used for auto-zoom and shortcut overlays. It never reaches our servers.
         </p>
       </LegalSection>
 

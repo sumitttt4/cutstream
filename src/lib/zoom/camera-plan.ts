@@ -5,7 +5,8 @@
  */
 
 import { buildCursorPath, cursorAt, ripplesAt, type CursorPath } from "@/lib/zoom/cursor-path";
-import { decodeSamples, type PointerTrack } from "@/lib/zoom/pointer-track";
+import { decodeSamples, decodeShortcuts, type PointerTrack } from "@/lib/zoom/pointer-track";
+import type { ShortcutPress } from "@/lib/zoom/keystrokes";
 import {
   activeSegments,
   cameraAt,
@@ -23,6 +24,8 @@ export interface CameraPlan {
   active: ZoomSegment[];
   scale: number;
   cursor: CursorPath | null;
+  /** Keyboard shortcuts to show; null when off, not allowed, or none were pressed. */
+  shortcuts: ShortcutPress[] | null;
 }
 
 export function buildCameraPlan(
@@ -32,19 +35,21 @@ export function buildCameraPlan(
   allowed: boolean,
 ): CameraPlan | null {
   const samples = decodeSamples(pointer);
-  if (samples.length === 0) return null;
-  const segments = planZooms(samples, durationSec);
+  const presses = allowed && settings.keystrokes !== false ? decodeShortcuts(pointer) : [];
+  if (samples.length === 0 && presses.length === 0) return null;
+  const segments = samples.length ? planZooms(samples, durationSec) : [];
   return {
     segments,
     active: allowed ? activeSegments(segments, settings) : [],
     scale: clampScale(settings.scale),
-    cursor: allowed && settings.cursor ? buildCursorPath(samples, durationSec) : null,
+    cursor: allowed && settings.cursor && samples.length ? buildCursorPath(samples, durationSec) : null,
+    shortcuts: presses.length ? presses : null,
   };
 }
 
 /** True when the plan changes any frame (so export must compose frames). */
 export function planRenders(plan: CameraPlan | null): plan is CameraPlan {
-  return plan !== null && (plan.active.length > 0 || plan.cursor !== null);
+  return plan !== null && (plan.active.length > 0 || plan.cursor !== null || plan.shortcuts !== null);
 }
 
 export function cameraFor(plan: CameraPlan, t: number): CameraState {

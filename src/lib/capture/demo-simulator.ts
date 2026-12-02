@@ -109,13 +109,19 @@ export function startDemoSimulator(): ActiveCapture {
 
   // Synthetic pointer data, as the browser extension would record it, so the
   // demo can show auto-zoom: a click on each new line, typing at the caret,
-  // and a pointer drifting near the caret.
-  const pointer: Array<{ at: number; x: number; y: number; kind: 0 | 1 | 2 }> = [];
+  // a pointer drifting near the caret, and a save shortcut as each stretch of speech begins.
+  const pointer: Array<{ at: number; x: number; y: number; kind: 0 | 1 | 2 | 5; label?: string }> = [];
   let lastCaretX = -1;
   let lastLine = -1;
   let lastEventAt = 0;
+  let lastKind: DemoSegmentKind | null = null;
   const track = (caret: { x: number; y: number; line: number }, kind: DemoSegmentKind) => {
     const at = Date.now();
+    // A save shortcut as each stretch of speech begins (kept media, so it shows in the edit).
+    if (kind === "speak" && lastKind !== "speak") {
+      pointer.push({ at, x: caret.x / WIDTH, y: caret.y / HEIGHT, kind: 5, label: "⌘S" });
+    }
+    lastKind = kind;
     if (at - lastEventAt < 120) return;
     lastEventAt = at;
     const x = caret.x / WIDTH;

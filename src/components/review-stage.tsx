@@ -7,7 +7,8 @@ import { sceneDataUrl } from "@/lib/backgrounds/wallpaper-canvas";
 import { useCameraPlan } from "@/components/use-camera-plan";
 import { useCaptions } from "@/components/use-captions";
 import { cueAt, type CaptionCue, type CaptionSettings } from "@/lib/captions/captions";
-import { drawCaption } from "@/lib/captions/draw-caption";
+import { captionFontFamily, drawCaption } from "@/lib/captions/draw-caption";
+import { drawShortcut, shortcutAt } from "@/lib/zoom/keystrokes";
 import { bubbleRect, cameraTime, type CameraLayout } from "@/lib/camera/bubble";
 import { framedRect } from "@/lib/export/frame-layout";
 import { drawPointerOverlay, planRenders, type CameraPlan } from "@/lib/zoom/camera-plan";
@@ -30,6 +31,7 @@ const SKIP_LABEL: Record<CutReason, string> = {
   idle: "Skipped idle",
   retake: "Skipped retake",
   manual: "Skipped cut",
+  paused: "Skipped pause",
 };
 
 /** The review player: raw take, skip-cut pill, and the export overlay. */
@@ -94,7 +96,13 @@ export function ReviewStage({
   const box: CSSProperties | undefined = geometry?.box;
   useCameraSync(videoRef, cameraRef, showCamera ? (cameraInfo?.offsetSec ?? 0) : null);
   const bubble = showCamera && geometry ? bubbleStyle(geometry.shape, cameraLayout) : null;
-  useViewPreview(videoRef, overlayRef, viewPlan, zooming ? cameraPlan : null);
+  useViewPreview(
+    videoRef,
+    overlayRef,
+    viewPlan,
+    zooming ? cameraPlan : null,
+    captionsShowing && captionSettings.position === "bottom" ? "top" : "bottom",
+  );
   useCaptionPreview(videoRef, captionRef, captionsShowing && !editing ? captionCues : null, captionSettings);
   useBlurPreview(videoRef, blurLayerRef, viewPlan, shownBlurs);
   useSpeedPreview(videoRef, mode === "auto" ? frameEdits.speeds : NO_SECTIONS);
@@ -273,6 +281,7 @@ function useViewPreview(
   overlayRef: Ref<HTMLCanvasElement | null>,
   plan: ViewPlan | null,
   pointer: CameraPlan | null,
+  shortcutPosition: "top" | "bottom",
 ) {
   useEffect(() => {
     const video = videoRef.current;
@@ -282,6 +291,7 @@ function useViewPreview(
       return;
     }
     let raf = 0;
+    const family = captionFontFamily();
     const frame = () => {
       const t = video.currentTime;
       const view = viewAt(plan, t);
@@ -304,6 +314,10 @@ function useViewPreview(
         if (ctx) {
           ctx.clearRect(0, 0, width, height);
           drawPointerOverlay(ctx, pointer, t, view, { x: 0, y: 0, width, height });
+          const press = pointer.shortcuts ? shortcutAt(pointer.shortcuts, t) : null;
+          if (press) {
+            drawShortcut(ctx, { x: 0, y: 0, width, height }, press.label, press.opacity, shortcutPosition, family);
+          }
         }
       }
       raf = requestAnimationFrame(frame);
@@ -313,7 +327,7 @@ function useViewPreview(
       cancelAnimationFrame(raf);
       video.style.transform = "";
     };
-  }, [videoRef, overlayRef, plan, pointer]);
+  }, [videoRef, overlayRef, plan, pointer, shortcutPosition]);
 }
 
 const NO_SECTIONS: SpeedSection[] = [];

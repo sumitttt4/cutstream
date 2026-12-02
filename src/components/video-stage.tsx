@@ -20,6 +20,7 @@ export function VideoStage({
   onDemo,
   busy,
   cameraStream = null,
+  paused = false,
 }: {
   videoRef: RefObject<HTMLVideoElement | null>;
   stream: MediaStream | null;
@@ -34,6 +35,8 @@ export function VideoStage({
   onRecord: () => void;
   onDemo: () => void;
   busy: boolean;
+  /** Recording is paused: the stretch is being cut from the edit. */
+  paused?: boolean;
 }) {
   const level = useAudioLevel(stream);
   const elapsed = useElapsed(startedAt);
@@ -57,6 +60,16 @@ export function VideoStage({
         <div className="relative aspect-video overflow-hidden rounded-panel border border-hairline bg-black">
           <video ref={videoRef} className="h-full w-full object-contain" playsInline muted={source !== "demo"} />
           {cameraStream ? <LiveCameraBubble stream={cameraStream} /> : null}
+          {paused ? (
+            <div className="studio-fade absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/75 p-6 text-center backdrop-blur-md">
+              <p className="text-lg font-semibold tracking-[-0.01em] text-ink" role="status">
+                Paused
+              </p>
+              <p className="max-w-sm text-sm leading-6 text-muted-foreground">
+                Everything until you resume is cut from your edit. Press P or Resume below to carry on.
+              </p>
+            </div>
+          ) : null}
           {finishing ? (
             <div className="studio-fade absolute inset-0 flex items-center justify-center bg-surface">
               <p className="font-num text-sm text-muted-foreground" role="status">
@@ -92,7 +105,10 @@ export function VideoStage({
         </div>
         {stream ? (
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 font-num text-xs tabular-nums text-muted-foreground">
-            <p className="text-sm text-ink">{elapsed}</p>
+            <p className="text-sm text-ink">
+              {elapsed}
+              {paused ? <span className="ml-2 text-muted-foreground">paused</span> : null}
+            </p>
             <div className="h-1 w-24 overflow-hidden rounded-full bg-white/10" aria-hidden>
               <div className="h-full rounded-full bg-primary" style={{ width: `${Math.round(level * 100)}%` }} />
             </div>

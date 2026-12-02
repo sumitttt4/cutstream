@@ -88,6 +88,7 @@ const CUT_FILL: Record<CutReason, string> = {
   idle: `rgba(${LAVENDER}, 0.3)`,
   retake: `rgba(${BLUE}, 0.78)`,
   manual: `rgba(${PINK}, 0.88)`,
+  paused: `rgba(${PINK}, 0.88)`,
 };
 
 const CUT_STROKE: Record<CutReason, string | null> = {
@@ -95,6 +96,7 @@ const CUT_STROKE: Record<CutReason, string | null> = {
   idle: `rgba(${LAVENDER}, 0.65)`,
   retake: "rgba(140, 160, 255, 0.9)",
   manual: null,
+  paused: null,
 };
 
 const CUT_TEXT: Record<CutReason, string> = {
@@ -102,6 +104,7 @@ const CUT_TEXT: Record<CutReason, string> = {
   idle: "rgba(230, 222, 255, 1)",
   retake: "rgba(255, 255, 255, 1)",
   manual: "rgba(48, 6, 28, 0.95)",
+  paused: "rgba(48, 6, 28, 0.95)",
 };
 
 /** Minimap ticks per reason, matching the Cuts lane. */
@@ -110,6 +113,7 @@ const CUT_TICK: Record<CutReason, string> = {
   idle: `rgba(${LAVENDER}, 0.8)`,
   retake: `rgba(${BLUE}, 0.9)`,
   manual: `rgba(${PINK}, 0.9)`,
+  paused: `rgba(${PINK}, 0.9)`,
 };
 
 /**
@@ -147,6 +151,7 @@ const CUT_LABEL: Record<CutReason, string> = {
   idle: "Idle",
   retake: "Retake",
   manual: "Cut",
+  paused: "Paused",
 };
 
 /** Everything the static layer needs. It changes on edits, zoom/pan and hover. */
@@ -253,7 +258,8 @@ export function drawTimelineStatic(ctx: CanvasRenderingContext2D, scene: Timelin
   for (const span of scene.kept) {
     if (!visible(span.start, span.end)) continue;
     const box = clipBox(toX(span.start), toX(span.end), width);
-    if (box) clip(ctx, box.x, audioLane.top, box.w, audioLane.height, TIMELINE_COLORS.audioFill, TIMELINE_COLORS.audioStroke);
+    if (box)
+      clip(ctx, box.x, audioLane.top, box.w, audioLane.height, TIMELINE_COLORS.audioFill, TIMELINE_COLORS.audioStroke);
   }
   drawWaveform(ctx, scene, scale, audioLane, removed);
 

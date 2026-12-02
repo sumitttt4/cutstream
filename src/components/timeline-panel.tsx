@@ -57,6 +57,7 @@ const REASON: Record<CutReason, string> = {
   idle: "Idle screen",
   retake: "Retake",
   manual: "Manual cut",
+  paused: "Paused",
 };
 
 const LANE_META: Record<

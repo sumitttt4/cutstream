@@ -15,6 +15,8 @@ export interface RecordingSession {
   snapshot: (rules: DetectorRules, autoCut?: boolean) => LiveSnapshot;
   markRetake: () => void;
   toggleManual: () => void;
+  /** Pause or resume. Capture keeps one clock; the paused stretch is cut from the edit. */
+  togglePause: () => void;
   /** Stops capture-side work, writes the final manifest, and returns the take. */
   finish: (rules: DetectorRules) => Promise<SessionData>;
   /** Stops everything without finalizing. What is on disk stays recoverable. */
@@ -81,6 +83,9 @@ export async function startRecordingSession(capture: ActiveCapture, rules: Detec
     markRetake: () => detector.markRetake(),
     toggleManual: () => {
       detector.toggleManual();
+    },
+    togglePause: () => {
+      detector.togglePause();
     },
     async finish(currentRules) {
       latestRules = currentRules;

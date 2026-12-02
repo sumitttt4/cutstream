@@ -3,7 +3,7 @@
   "name": "CutStream: auto-zoom for tab recordings",
   "short_name": "CutStream",
   "version": "0.1.0",
-  "description": "Adds auto-zoom on clicks and typing, plus a smooth cursor, to Chrome tabs you record in CutStream.",
+  "description": "Adds auto-zoom on clicks and typing, a smooth cursor and shortcut overlays to Chrome tabs you record in CutStream.",
   "minimum_chrome_version": "116",
   "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
   "action": { "default_title": "CutStream", "default_popup": "popup.html", "default_icon": { "16": "icons/16.png", "32": "icons/32.png" } },

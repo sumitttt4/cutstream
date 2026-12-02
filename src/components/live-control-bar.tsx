@@ -1,6 +1,6 @@
 "use client";
 
-import { Rewind, Scissors } from "lucide-react";
+import { Pause, Play, Rewind, Scissors } from "lucide-react";
 import { Kbd } from "@/components/kbd";
 import { formatElapsed } from "@/lib/format-elapsed";
 import type { LiveSnapshot } from "@/lib/detectors/live-detector";
@@ -12,6 +12,7 @@ const REASON_LABEL: Record<CutReason, string> = {
   idle: "Idle",
   retake: "Retake",
   manual: "Manual",
+  paused: "Paused",
 };
 
 /** Single-accent palette: reasons differ by opacity, not hue. */
@@ -20,18 +21,21 @@ const REASON_FILL: Record<CutReason, string> = {
   idle: "bg-lavender/80",
   retake: "bg-primary/70",
   manual: "bg-pink",
+  paused: "bg-pink",
 };
 
-const REASONS: CutReason[] = ["silence", "idle", "retake", "manual"];
+const REASONS: CutReason[] = ["silence", "idle", "retake", "manual", "paused"];
 
 export function LiveControlBar({
   live,
   onRetake,
   onManual,
+  onPause,
 }: {
   live: LiveSnapshot | null;
   onRetake: () => void;
   onManual: () => void;
+  onPause: () => void;
 }) {
   const cutList = live?.cutList;
   const raw = cutList?.rawSec ?? 0;
@@ -40,12 +44,18 @@ export function LiveControlBar({
     if (cut.active) counts.set(cut.reason, (counts.get(cut.reason) ?? 0) + 1);
   }
   const manualOpen = live?.manualOpenAt != null;
+  const paused = live?.pausedAt != null;
 
   return (
     <section aria-label="Live cuts" className="border-t border-hairline px-4 py-4 sm:px-6">
       <div className="mx-auto flex w-full max-w-[min(100%,calc((100dvh-21rem)*16/9))] flex-col gap-3.5">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
           <div className="flex flex-wrap items-center gap-2">
+            <Button size="lg" variant={paused ? "default" : "outline"} onClick={onPause} aria-pressed={paused}>
+              {paused ? <Play size={15} aria-hidden /> : <Pause size={15} aria-hidden />}
+              {paused ? "Resume" : "Pause"}
+              <Kbd>P</Kbd>
+            </Button>
             <Button size="lg" variant="outline" onClick={onRetake}>
               <Rewind size={15} aria-hidden />
               Cut last 5 s<Kbd>X</Kbd>
@@ -111,6 +121,9 @@ export function LiveControlBar({
               {REASON_LABEL[reason]} {counts.get(reason) ?? 0}
             </li>
           ))}
+          {paused && live?.pausedAt != null ? (
+            <li className="text-primary">Paused at {formatElapsed(live.pausedAt * 1000)}, cut from the edit</li>
+          ) : null}
           {manualOpen && live?.manualOpenAt != null ? (
             <li className="text-primary">Cutting from {formatElapsed(live.manualOpenAt * 1000)}</li>
           ) : null}
