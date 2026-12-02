@@ -78,7 +78,11 @@ export function LiveControlBar({
             <Meter
               label="Diff"
               value={
-                live?.hasVideo === false ? "no video" : live?.diffPct == null ? "waiting" : `${live.diffPct.toFixed(3)}%`
+                live?.hasVideo === false
+                  ? "no video"
+                  : live?.diffPct == null
+                    ? "waiting"
+                    : `${live.diffPct.toFixed(3)}%`
               }
               fraction={live?.diffPct == null ? 0 : Math.min(1, live.diffPct / 0.1)}
             />

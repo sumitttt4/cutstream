@@ -16,6 +16,7 @@ const MANIFEST = "manifest.json";
 const AUDIO_ENVELOPE = "audio-envelope.f32";
 const MOTION_ENVELOPE = "motion-envelope.f32";
 const CHUNKS = "chunks";
+const CAMERA = "camera";
 
 export interface SessionWriter {
   readonly id: string;
@@ -99,7 +100,21 @@ export async function loadSession(id: string): Promise<SessionData> {
     ),
     audioEnvelope,
     motionEnvelope,
+    camera: manifest.camera ? await readCameraMedia(dir).catch(() => null) : null,
   };
+}
+
+/** Saves the take's separate webcam recording next to the screen media. */
+export async function saveCameraMedia(id: string, media: Blob, extension: string): Promise<void> {
+  const dir = await sessionDir(id, false);
+  await writeFile(dir, `${CAMERA}.${extension}`, media);
+}
+
+async function readCameraMedia(dir: FileSystemDirectoryHandle): Promise<Blob | null> {
+  for await (const [name, handle] of entries(dir)) {
+    if (handle.kind === "file" && name.startsWith(`${CAMERA}.`)) return (handle as FileSystemFileHandle).getFile();
+  }
+  return null;
 }
 
 export async function saveManifest(manifest: SessionManifest): Promise<void> {

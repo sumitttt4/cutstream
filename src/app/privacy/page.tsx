@@ -24,6 +24,10 @@ export default function PrivacyPage() {
           Images you upload as export backgrounds are processed and kept in your browser too. They are never uploaded.
         </p>
         <p>
+          If you turn the camera on, it is recorded as a separate file next to your take, in the same private
+          storage.
+        </p>
+        <p>
           Captions are made on your device by a speech model that your browser downloads once (from Hugging Face, or
           from our own storage) and keeps in its cache. Your audio and transcript never leave the browser.
         </p>

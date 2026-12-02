@@ -8,6 +8,7 @@ import { useCameraPlan } from "@/components/use-camera-plan";
 import { useCaptions } from "@/components/use-captions";
 import { cueAt, type CaptionCue, type CaptionSettings } from "@/lib/captions/captions";
 import { drawCaption } from "@/lib/captions/draw-caption";
+import { bubbleRect, cameraTime, type CameraLayout } from "@/lib/camera/bubble";
 import { framedRect } from "@/lib/export/frame-layout";
 import { cameraFor, drawPointerOverlay, normalisedView, planRenders, type CameraPlan } from "@/lib/zoom/camera-plan";
 import { generatedArtDataUrl, shaderSceneDataUrl } from "@/lib/backgrounds/shader-render";
@@ -56,10 +57,17 @@ export function ReviewStage({
   const { cues: captionCues, showing: captionsShowing } = useCaptions();
   const captionSettings = useStudioStore((state) => state.captions);
   const captionRef = useRef<HTMLCanvasElement>(null);
+  const review = useStudioStore((state) => state.review);
+  const cameraLayout = useStudioStore((state) => state.cameraLayout);
+  const cameraRef = useRef<HTMLVideoElement>(null);
+  const cameraInfo = review?.manifest.camera;
+  const showCamera = Boolean(review?.cameraUrl && cameraInfo && cameraLayout.enabled);
   const overlayRef = useRef<HTMLCanvasElement>(null);
   // Where the recording sits in the stage: framed, or its own aspect (for zoom maths), or filling it.
   const box: CSSProperties | undefined =
-    preview?.video ?? ((zooming || captionsShowing) && source ? outputBox(source) : undefined);
+    preview?.video ?? ((zooming || captionsShowing || showCamera) && source ? outputBox(source) : undefined);
+  useCameraSync(videoRef, cameraRef, showCamera ? (cameraInfo?.offsetSec ?? 0) : null);
+  const bubble = showCamera && source ? bubbleStyle(source, cameraLayout) : null;
   useCameraPreview(videoRef, overlayRef, zooming ? cameraPlan : null);
   useCaptionPreview(videoRef, captionRef, captionsShowing ? captionCues : null, captionSettings);
 
@@ -87,6 +95,18 @@ export function ReviewStage({
         />
         {zooming ? (
           <canvas ref={overlayRef} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" />
+        ) : null}
+        {bubble && review?.cameraUrl ? (
+          <video
+            ref={cameraRef}
+            src={review.cameraUrl}
+            muted
+            playsInline
+            preload="auto"
+            aria-label="Camera"
+            className="pointer-events-none absolute object-cover shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
+            style={bubble}
+          />
         ) : null}
         {captionsShowing ? (
           <canvas ref={captionRef} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" />
@@ -303,4 +323,47 @@ function useCaptionPreview(
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
   }, [videoRef, canvasRef, cues, style, position]);
+}
+
+/** Bubble position and shape as percentages of the recording box. */
+function bubbleStyle(source: { width: number; height: number }, layout: CameraLayout): CSSProperties {
+  const b = bubbleRect({ x: 0, y: 0, width: source.width, height: source.height }, layout);
+  const pct = (value: number, of: number) => `${(value / of) * 100}%`;
+  return {
+    left: pct(b.x, source.width),
+    top: pct(b.y, source.height),
+    width: pct(b.width, source.width),
+    height: pct(b.height, source.height),
+    borderRadius: `${pct(b.radius, b.width)} / ${pct(b.radius, b.height)}`,
+  };
+}
+
+/** Keeps the camera video on the main video's clock (offset by the camera's later start). */
+function useCameraSync(
+  mainRef: Ref<HTMLVideoElement | null>,
+  cameraRef: Ref<HTMLVideoElement | null>,
+  offsetSec: number | null,
+) {
+  useEffect(() => {
+    if (offsetSec === null) return;
+    let raf = 0;
+    const frame = () => {
+      const main = mainRef.current;
+      const camera = cameraRef.current;
+      if (main && camera && camera.readyState >= 1) {
+        const target = cameraTime(main.currentTime, offsetSec);
+        const drift = Math.abs(camera.currentTime - target);
+        if (main.paused) {
+          if (!camera.paused) camera.pause();
+          if (drift > 0.04) camera.currentTime = target;
+        } else {
+          if (drift > 0.2) camera.currentTime = target;
+          if (camera.paused) void camera.play().catch(() => undefined);
+        }
+      }
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [mainRef, cameraRef, offsetSec]);
 }

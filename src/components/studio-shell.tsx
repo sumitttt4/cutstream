@@ -12,7 +12,9 @@ import { startRecordingSession, type RecordingSession } from "@/lib/capture/reco
 import { getCaptureResourceSnapshot, subscribeCaptureResources } from "@/lib/capture/resources";
 import { detectExtension, startPointerCapture, type PointerCapture } from "@/lib/capture/extension-bridge";
 import { startScreenCapture } from "@/lib/capture/screen-capture";
-import { saveManifest } from "@/lib/storage/opfs-store";
+import { saveCameraMedia, saveManifest } from "@/lib/storage/opfs-store";
+import { startCameraRecorder, type CameraRecorder } from "@/lib/capture/camera-recorder";
+import { useCameraStore } from "@/store/use-camera-store";
 import { buildPointerTrack } from "@/lib/zoom/pointer-track";
 import { deleteSession, listSessions, loadSession } from "@/lib/storage/opfs-store";
 import type { ActiveCapture, SessionManifest } from "@/lib/types";
@@ -44,6 +46,8 @@ export function StudioShell() {
   const recordingRef = useRef<RecordingSession | null>(null);
   const tokenRef = useRef(0);
   const pointerRef = useRef<PointerCapture | null>(null);
+  const cameraRef = useRef<CameraRecorder | null>(null);
+  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
   /** Version of the CutStream extension in this browser, or null. */
   const [extensionVersion, setExtensionVersion] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -89,6 +93,9 @@ export function StudioShell() {
     const recording = recordingRef.current;
     const collected = pointerRef.current?.stop() ?? capture?.pointerEvents?.() ?? null;
     pointerRef.current = null;
+    const camera = cameraRef.current;
+    cameraRef.current = null;
+    setCameraStream(null);
     sessionRef.current = null;
     recordingRef.current = null;
     setBusy(false);
@@ -97,6 +104,7 @@ export function StudioShell() {
 
     if (!recording) {
       capture?.stop();
+      void camera?.stop();
       end();
       return;
     }
@@ -125,7 +133,22 @@ export function StudioShell() {
           manifest: { ...data.manifest, transcript: { version: 1, model: "script", language: "en", words } },
         };
       }
-      if (pointer || spoken.length) void saveManifest(data.manifest).catch(() => undefined);
+      // The webcam was recorded as its own file; keep it with the take.
+      if (camera) {
+        const cameraMedia = await camera.stop().catch(() => null);
+        if (cameraMedia && cameraMedia.size > 0) {
+          const recorderStart = recording.mediaEpochMs - performance.timeOrigin;
+          const info = {
+            offsetSec: (camera.startedAt - recorderStart) / 1000,
+            mimeType: camera.mimeType,
+            width: camera.width,
+            height: camera.height,
+          };
+          data = { ...data, camera: cameraMedia, manifest: { ...data.manifest, camera: info } };
+          await saveCameraMedia(data.manifest.id, cameraMedia, camera.extension).catch(() => undefined);
+        }
+      }
+      if (pointer || spoken.length || camera) void saveManifest(data.manifest).catch(() => undefined);
       if (data.media.size === 0) {
         end();
         setNotice("The take was too short to keep.");
@@ -135,6 +158,7 @@ export function StudioShell() {
       setRecoverable(null);
     } catch (finishError) {
       capture?.stop();
+      void camera?.stop();
       end();
       setError(`The take could not be finished: ${captureErrorMessage(finishError)}`);
     } finally {
@@ -155,6 +179,21 @@ export function StudioShell() {
       });
       if (capture.warning) setNotice(capture.warning);
       setRecoverable(null);
+
+      // Webcam, when switched on: its own recording, on the same clock as the screen.
+      if (capture.source === "screen" && useCameraStore.getState().wanted) {
+        void startCameraRecorder().then(
+          (camera) => {
+            if (sessionRef.current !== capture) {
+              void camera.stop();
+              return;
+            }
+            cameraRef.current = camera;
+            setCameraStream(camera.stream);
+          },
+          () => setNotice("The camera could not start, so this take is screen only."),
+        );
+      }
 
       const token = tokenRef.current;
       void startRecordingSession(capture, useStudioStore.getState().rules)
@@ -407,6 +446,7 @@ export function StudioShell() {
               onRecord={record}
               onDemo={demo}
               busy={busy}
+              cameraStream={cameraStream}
             />
             {phase === "recording" ? <LiveControlBar live={live} onRetake={retake} onManual={toggleManual} /> : null}
           </>

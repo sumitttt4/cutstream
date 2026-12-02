@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { ProTag } from "@/components/licence-dialog";
+import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
 import { useCaptions } from "@/components/use-captions";
 import { CAPTION_STYLES, toSrt, toText, toVtt, type CaptionPosition } from "@/lib/captions/captions";
@@ -182,39 +183,5 @@ export function CaptionsPanel({ onJump }: { onJump: (time: number) => void }) {
         </div>
       )}
     </section>
-  );
-}
-
-function Segmented({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  options: ReadonlyArray<{ id: string; label: string }>;
-  onChange: (id: string) => void;
-}) {
-  return (
-    <div
-      role="group"
-      aria-label={label}
-      className="flex h-10 rounded-[10px] border border-control-line bg-surface p-0.5"
-    >
-      {options.map((option) => (
-        <button
-          key={option.id}
-          type="button"
-          aria-pressed={value === option.id}
-          onClick={() => onChange(option.id)}
-          className={`flex-1 rounded-[8px] text-xs font-semibold transition-colors duration-150 ${
-            value === option.id ? "bg-raised text-ink" : "text-muted-foreground hover:text-ink"
-          }`}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
   );
 }

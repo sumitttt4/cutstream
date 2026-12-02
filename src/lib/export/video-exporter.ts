@@ -26,6 +26,8 @@ import { cameraFor, drawPointerOverlay, planRenders, type CameraPlan } from "@/l
 import { viewRect } from "@/lib/zoom/zoom-planner";
 import { cueAt, type CaptionCue, type CaptionPosition, type CaptionStyle } from "@/lib/captions/captions";
 import { captionFontFamily, drawCaption } from "@/lib/captions/draw-caption";
+import { CameraFeed } from "@/lib/camera/camera-feed";
+import { bubbleRect, cameraTime, coverCrop, type CameraLayout } from "@/lib/camera/bubble";
 
 export interface ExportRequest {
   media: Blob;
@@ -40,6 +42,52 @@ export interface ExportRequest {
   camera?: CameraPlan | null;
   /** Captions to burn in (raw-timed cues). Absent = none. */
   captions?: BurnedCaptions | null;
+  /** Webcam bubble: the separate camera recording and where to draw it. */
+  webcam?: CameraOverlay | null;
+}
+
+export interface CameraOverlay {
+  media: Blob;
+  offsetSec: number;
+  layout: CameraLayout;
+}
+
+type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
+/** Draws the webcam bubble (cover-cropped, clipped to its shape, with a soft ring). */
+function drawBubble(
+  ctx: Ctx2D,
+  rect: Rect,
+  layout: CameraLayout,
+  sourceWidth: number,
+  sourceHeight: number,
+  draw: (sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number) => void,
+): void {
+  if (!(sourceWidth > 0 && sourceHeight > 0)) return;
+  const b = bubbleRect(rect, layout);
+  const crop = coverCrop(sourceWidth, sourceHeight, b.width, b.height);
+  ctx.save();
+  ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
+  ctx.shadowBlur = b.height * 0.12;
+  ctx.shadowOffsetY = b.height * 0.03;
+  ctx.fillStyle = "#000";
+  ctx.beginPath();
+  ctx.roundRect(b.x, b.y, b.width, b.height, b.radius);
+  ctx.fill();
+  ctx.restore();
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(b.x, b.y, b.width, b.height, b.radius);
+  ctx.clip();
+  draw(crop.sx, crop.sy, crop.sw, crop.sh, b.x, b.y, b.width, b.height);
+  ctx.restore();
+  ctx.save();
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+  ctx.lineWidth = Math.max(1, b.height * 0.012);
+  ctx.beginPath();
+  ctx.roundRect(b.x, b.y, b.width, b.height, b.radius);
+  ctx.stroke();
+  ctx.restore();
 }
 
 export interface BurnedCaptions {
@@ -58,6 +106,8 @@ interface Framer {
   camera: CameraPlan | null;
   captions: BurnedCaptions | null;
   captionFont: string;
+  /** Webcam overlay; the frame source is filled in per path (decoder or video element). */
+  bubble: { layout: CameraLayout; offsetSec: number; media: Blob } | null;
   sourceWidth: number;
   sourceHeight: number;
 }
@@ -74,6 +124,7 @@ function drawCameraFrame(
   rect: Rect,
   t: number,
   draw: (sx: number, sy: number, sw: number, sh: number) => void,
+  bubbleDraw?: (ctx: Ctx2D, rect: Rect) => void,
 ): void {
   if (!framer.camera) {
     draw(0, 0, framer.sourceWidth, framer.sourceHeight);
@@ -83,6 +134,7 @@ function drawCameraFrame(
     draw(view.sx, view.sy, view.sw, view.sh);
     drawPointerOverlay(ctx, framer.camera, t, camera, rect);
   }
+  bubbleDraw?.(ctx, rect);
   if (framer.captions) {
     const cue = cueAt(framer.captions.cues, t);
     if (cue) drawCaption(ctx, rect, cue.text, framer.captions.style, framer.captions.position, framer.captionFont);
@@ -97,12 +149,14 @@ async function prepareFramer(
   sourceHeight: number,
   cameraPlan: CameraPlan | null = null,
   captionPlan: BurnedCaptions | null = null,
+  cameraOverlay: CameraOverlay | null = null,
 ): Promise<Framer | null> {
+  const bubble = cameraOverlay && cameraOverlay.layout.enabled ? cameraOverlay : null;
   const camera = planRenders(cameraPlan) ? cameraPlan : null;
   const captions = captionPlan && captionPlan.cues.length > 0 ? captionPlan : null;
   const wallpaper =
     frame && frame.background.kind !== "none" ? await paintWallpaper(frame.background, width, height) : null;
-  if (!wallpaper && !camera && !captions) return null;
+  if (!wallpaper && !camera && !captions && !bubble) return null;
   const style = wallpaper && frame ? frame.style : FULL_FRAME_STYLE;
   const rect = wallpaper
     ? framedRect(width, height, sourceWidth, sourceHeight, style.padding)
@@ -116,6 +170,7 @@ async function prepareFramer(
     camera,
     captions,
     captionFont: captionFontFamily(),
+    bubble: bubble ? { layout: bubble.layout, offsetSec: bubble.offsetSec, media: bubble.media } : null,
     sourceWidth,
     sourceHeight,
   };
@@ -165,6 +220,7 @@ async function exportWithWebCodecs({
   frame = null,
   camera = null,
   captions = null,
+  webcam = null,
 }: ExportRequest): Promise<ExportedVideo> {
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(media) });
   try {
@@ -175,7 +231,16 @@ async function exportWithWebCodecs({
 
     const source = { width: await videoTrack.getCodedWidth(), height: await videoTrack.getCodedHeight() };
     const { width, height } = cappedSize(source.width, source.height, maxHeight);
-    const framer = await prepareFramer(frame, width, height, source.width, source.height, camera, captions);
+    const framer = await prepareFramer(frame, width, height, source.width, source.height, camera, captions, webcam);
+    // Webcam frames come from their own decoder, stepped along with the screen frames.
+    let cameraFeed: CameraFeed | null = null;
+    if (framer?.bubble) {
+      cameraFeed = new CameraFeed(framer.bubble.media);
+      if (!(await cameraFeed.open().catch(() => false))) {
+        await cameraFeed.dispose();
+        cameraFeed = null;
+      }
+    }
     // With a wallpaper the frames are composed at output size, so the encoder never resizes.
     const resize = !framer && (width !== source.width || height !== source.height);
     const channels = decodableAudio ? await decodableAudio.getNumberOfChannels() : 0;
@@ -221,7 +286,7 @@ async function exportWithWebCodecs({
       for (const span of kept) {
         const offset = cursor;
         await Promise.all([
-          copyVideo(videoSink, videoSource, span, offset, signal, framer, (done) => {
+          copyVideo(videoSink, videoSource, span, offset, signal, framer, cameraFeed, (done) => {
             videoDone = offset + done;
             report();
           }),
@@ -254,6 +319,7 @@ async function exportWithWebCodecs({
       throw error;
     } finally {
       signal.removeEventListener("abort", onAbort);
+      await cameraFeed?.dispose();
     }
   } finally {
     input.dispose();
@@ -306,6 +372,7 @@ async function copyVideo(
   offset: number,
   signal: AbortSignal,
   framer: Framer | null,
+  cameraFeed: CameraFeed | null,
   progress: (seconds: number) => void,
 ): Promise<void> {
   const length = span.end - span.start;
@@ -320,9 +387,27 @@ async function copyVideo(
       const duration = Math.max(1 / 240, until - local);
       if (framer && ctx) {
         const rawTime = sample.timestamp;
+        const bubble = framer.bubble;
+        const cameraFrame =
+          cameraFeed && bubble ? await cameraFeed.frameAt(cameraTime(rawTime, bubble.offsetSec)) : null;
         composeFrame(ctx, framer.wallpaper, framer.rect, framer.style, (c, r) =>
-          drawCameraFrame(framer, c, r, rawTime, (sx, sy, sw, sh) =>
-            sample.draw(c, sx, sy, sw, sh, r.x, r.y, r.width, r.height),
+          drawCameraFrame(
+            framer,
+            c,
+            r,
+            rawTime,
+            (sx, sy, sw, sh) => sample.draw(c, sx, sy, sw, sh, r.x, r.y, r.width, r.height),
+            cameraFrame && bubble && cameraFeed
+              ? (bc, br) =>
+                  drawBubble(
+                    bc,
+                    br,
+                    bubble.layout,
+                    cameraFeed.width,
+                    cameraFeed.height,
+                    (sx, sy, sw, sh, dx, dy, dw, dh) => cameraFrame.draw(bc, sx, sy, sw, sh, dx, dy, dw, dh),
+                  )
+              : undefined,
           ),
         );
         const framed = new VideoSample(framer.canvas, { timestamp, duration });
@@ -400,6 +485,7 @@ async function exportWithMediaRecorder({
   frame = null,
   camera = null,
   captions = null,
+  webcam = null,
 }: ExportRequest): Promise<ExportedVideo> {
   if (typeof MediaRecorder === "undefined") throw new Error("This browser cannot export video.");
   const url = URL.createObjectURL(media);
@@ -423,12 +509,47 @@ async function exportWithMediaRecorder({
     video.videoHeight,
     camera,
     captions,
+    webcam,
   );
+  // Webcam: a second element kept on the take's clock (this path plays in real time).
+  let cameraVideo: HTMLVideoElement | null = null;
+  let cameraUrl: string | null = null;
+  if (framer?.bubble) {
+    cameraUrl = URL.createObjectURL(framer.bubble.media);
+    cameraVideo = document.createElement("video");
+    cameraVideo.src = cameraUrl;
+    cameraVideo.muted = true;
+    cameraVideo.playsInline = true;
+    cameraVideo.preload = "auto";
+    await waitFor(cameraVideo, "loadeddata", signal).catch(() => {
+      cameraVideo = null;
+    });
+  }
+  const syncCamera = () => {
+    if (!cameraVideo || !framer?.bubble) return;
+    const target = cameraTime(video.currentTime, framer.bubble.offsetSec);
+    if (Math.abs(cameraVideo.currentTime - target) > 0.25) cameraVideo.currentTime = target;
+    if (video.paused && !cameraVideo.paused) cameraVideo.pause();
+    if (!video.paused && cameraVideo.paused) void cameraVideo.play().catch(() => undefined);
+  };
   const paint = () => {
     if (framer) {
+      syncCamera();
+      const cam = cameraVideo;
+      const bubble = framer.bubble;
       composeFrame(ctx, framer.wallpaper, framer.rect, framer.style, (c, r) =>
-        drawCameraFrame(framer, c, r, video.currentTime, (sx, sy, sw, sh) =>
-          c.drawImage(video, sx, sy, sw, sh, r.x, r.y, r.width, r.height),
+        drawCameraFrame(
+          framer,
+          c,
+          r,
+          video.currentTime,
+          (sx, sy, sw, sh) => c.drawImage(video, sx, sy, sw, sh, r.x, r.y, r.width, r.height),
+          cam && bubble
+            ? (bc, br) =>
+                drawBubble(bc, br, bubble.layout, cam.videoWidth, cam.videoHeight, (sx, sy, sw, sh, dx, dy, dw, dh) =>
+                  bc.drawImage(cam, sx, sy, sw, sh, dx, dy, dw, dh),
+                )
+            : undefined,
         ),
       );
     } else {
@@ -501,6 +622,8 @@ async function exportWithMediaRecorder({
     throw signal.aborted ? new ExportCancelled() : error;
   } finally {
     drawing = false;
+    cameraVideo?.pause();
+    if (cameraUrl) URL.revokeObjectURL(cameraUrl);
     video.pause();
     video.removeAttribute("src");
     video.load();

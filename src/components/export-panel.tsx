@@ -61,6 +61,14 @@ export function ExportPanel({ onBeforeExport }: { onBeforeExport: () => void }) 
           return pro && background.kind !== "none" ? { background, style } : null;
         })(),
         camera: cameraPlan,
+        webcam:
+          review.camera && review.manifest.camera
+            ? {
+                media: review.camera,
+                offsetSec: review.manifest.camera.offsetSec,
+                layout: useStudioStore.getState().cameraLayout,
+              }
+            : null,
         captions: captionsShowing ? { cues: captionCues, style: captions.style, position: captions.position } : null,
         onProgress: (progress) => {
           const now = performance.now();

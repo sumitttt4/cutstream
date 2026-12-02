@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import { AutoZoomPanel } from "@/components/auto-zoom-panel";
+import { CameraPanel } from "@/components/camera-panel";
 import { CaptionsPanel } from "@/components/captions-panel";
 import { CutListPanel } from "@/components/cut-list-panel";
 import { ExportPanel } from "@/components/export-panel";
@@ -52,7 +53,8 @@ export function ReviewWorkspace() {
         state.trims === previous.trims &&
         state.zoom === previous.zoom &&
         state.transcript === previous.transcript &&
-        state.captions === previous.captions
+        state.captions === previous.captions &&
+        state.cameraLayout === previous.cameraLayout
       ) {
         return;
       }
@@ -70,6 +72,7 @@ export function ReviewWorkspace() {
           zoom: current.zoom,
           transcript: current.transcript ?? undefined,
           captions: current.captions,
+          cameraLayout: current.cameraLayout,
         }).catch(() => undefined);
       }, SAVE_DEBOUNCE_MS);
     });
@@ -169,6 +172,9 @@ export function ReviewWorkspace() {
         </div>
         <div className="px-4 py-5 sm:px-6">
           <CaptionsPanel onJump={seek} />
+        </div>
+        <div className="px-4 py-5 sm:px-6">
+          <CameraPanel />
         </div>
         <div className="px-4 py-5 sm:px-6">
           <AutoZoomPanel onJump={seek} />

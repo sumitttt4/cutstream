@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatElapsed } from "@/lib/format-elapsed";
 import { watchAudioContext } from "@/lib/capture/resources";
 import type { CaptureSource } from "@/lib/types";
@@ -19,6 +19,7 @@ export function VideoStage({
   onRecord,
   onDemo,
   busy,
+  cameraStream = null,
 }: {
   videoRef: RefObject<HTMLVideoElement | null>;
   stream: MediaStream | null;
@@ -28,6 +29,8 @@ export function VideoStage({
   playbackBlocked: boolean;
   finishing: boolean;
   onResume: () => void;
+  /** Live webcam while recording, shown as a bubble. */
+  cameraStream?: MediaStream | null;
   onRecord: () => void;
   onDemo: () => void;
   busy: boolean;
@@ -53,6 +56,7 @@ export function VideoStage({
       <div className="flex w-full max-w-[min(100%,calc((100dvh-21rem)*16/9))] flex-col gap-3">
         <div className="relative aspect-video overflow-hidden rounded-panel border border-hairline bg-black">
           <video ref={videoRef} className="h-full w-full object-contain" playsInline muted={source !== "demo"} />
+          {cameraStream ? <LiveCameraBubble stream={cameraStream} /> : null}
           {finishing ? (
             <div className="studio-fade absolute inset-0 flex items-center justify-center bg-surface">
               <p className="font-num text-sm text-muted-foreground" role="status">
@@ -165,4 +169,26 @@ function useAudioLevel(stream: MediaStream | null): number {
   }, [stream]);
 
   return level;
+}
+
+function LiveCameraBubble({ stream }: { stream: MediaStream }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const video = ref.current;
+    if (!video) return;
+    video.srcObject = stream;
+    void video.play().catch(() => undefined);
+    return () => {
+      video.srcObject = null;
+    };
+  }, [stream]);
+  return (
+    <video
+      ref={ref}
+      muted
+      playsInline
+      aria-label="Camera preview"
+      className="absolute bottom-[3.5%] right-[3.5%] aspect-square h-[26%] rounded-full object-cover shadow-[0_8px_24px_rgba(0,0,0,0.5)] ring-2 ring-white/20 [transform:scaleX(-1)]"
+    />
+  );
 }

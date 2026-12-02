@@ -1,4 +1,5 @@
 import type { CaptionSettings, Transcript } from "@/lib/captions/captions";
+import type { CameraLayout } from "@/lib/camera/bubble";
 import type { PointerTrack, RawPointerEvent } from "@/lib/zoom/pointer-track";
 import type { ZoomSettings } from "@/lib/zoom/zoom-planner";
 export type StudioPhase = "idle" | "recording" | "review" | "exporting";
@@ -88,12 +89,26 @@ export interface SessionManifest {
   transcript?: Transcript;
   /** Caption choices: on/off, style, position and edited cue text. */
   captions?: CaptionSettings;
+  /** The separate webcam recording, when the camera was on. */
+  camera?: CameraTrackInfo;
+  /** Where and how the webcam bubble is drawn. */
+  cameraLayout?: CameraLayout;
 }
 
 /** Everything needed to open a session in review: media plus the saved envelopes. */
+export interface CameraTrackInfo {
+  /** Seconds into the take when the camera recording started. */
+  offsetSec: number;
+  mimeType: string;
+  width: number;
+  height: number;
+}
+
 export interface SessionData {
   manifest: SessionManifest;
   media: Blob;
+  /** The webcam recording, if any (separate file; the screen media is untouched). */
+  camera?: Blob | null;
   audioEnvelope: Float32Array;
   motionEnvelope: Float32Array;
 }

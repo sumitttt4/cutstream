@@ -20,6 +20,7 @@ const FREE = [
   "Record your screen + mic, or try the live demo",
   "Cut by hand while you record: Cut last 5 s, Manual cut",
   "Full review timeline: Cut here, trim, zoom, undo",
+  "Webcam bubble: circle, rounded or square, in any corner",
   "Unlimited exports at full resolution, no watermark",
   "EDL and raw-take downloads",
   "No account. Everything stays in your browser",
