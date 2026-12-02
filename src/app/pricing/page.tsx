@@ -22,6 +22,7 @@ const FREE = [
   "Full review timeline: Cut here, trim, zoom, undo",
   "Webcam bubble: circle, rounded or square, in any corner",
   "Unlimited exports at full resolution, no watermark",
+  "Vertical, square and 4:5 formats, plus GIF export",
   "EDL and raw-take downloads",
   "No account. Everything stays in your browser",
 ];

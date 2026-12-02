@@ -99,7 +99,7 @@ export interface BurnedCaptions {
 }
 
 /** A prepared wallpaper plus where the recording goes on it; one per export. */
-interface Framer {
+export interface Framer {
   /** Null: no background, the recording fills the frame. */
   wallpaper: OffscreenCanvas | HTMLCanvasElement | null;
   canvas: OffscreenCanvas | HTMLCanvasElement;
@@ -145,7 +145,34 @@ function drawCameraFrame(
   }
 }
 
-async function prepareFramer(
+/** Composes one screen frame (wallpaper, view, cursor, webcam bubble, caption) onto the framer's canvas. */
+export async function composeSample(
+  framer: Framer,
+  ctx: Ctx2D,
+  sample: VideoSample,
+  rawTime: number,
+  cameraFeed: CameraFeed | null,
+): Promise<void> {
+  const bubble = framer.bubble;
+  const cameraFrame = cameraFeed && bubble ? await cameraFeed.frameAt(cameraTime(rawTime, bubble.offsetSec)) : null;
+  composeFrame(ctx, framer.wallpaper, framer.rect, framer.style, (c, r) =>
+    drawCameraFrame(
+      framer,
+      c,
+      r,
+      rawTime,
+      (sx, sy, sw, sh) => sample.draw(c, sx, sy, sw, sh, r.x, r.y, r.width, r.height),
+      cameraFrame && bubble && cameraFeed
+        ? (bc, br) =>
+            drawBubble(bc, br, bubble.layout, cameraFeed.width, cameraFeed.height, (sx, sy, sw, sh, dx, dy, dw, dh) =>
+              cameraFrame.draw(bc, sx, sy, sw, sh, dx, dy, dw, dh),
+            )
+        : undefined,
+    ),
+  );
+}
+
+export async function prepareFramer(
   frame: ExportRequest["frame"],
   width: number,
   height: number,
@@ -155,6 +182,7 @@ async function prepareFramer(
   captionPlan: BurnedCaptions | null = null,
   cameraOverlay: CameraOverlay | null = null,
   layout: ExportLayout = DEFAULT_EXPORT_LAYOUT,
+  always = false,
 ): Promise<Framer | null> {
   const outputRatio = width / height;
   const reshaped = Math.abs(outputRatio - sourceWidth / Math.max(1, sourceHeight)) > 0.01;
@@ -164,7 +192,7 @@ async function prepareFramer(
   const captions = captionPlan && captionPlan.cues.length > 0 ? captionPlan : null;
   const wallpaper =
     frame && frame.background.kind !== "none" ? await paintWallpaper(frame.background, width, height) : null;
-  if (!wallpaper && !camera && !captions && !bubble && !reshaped) return null;
+  if (!always && !wallpaper && !camera && !captions && !bubble && !reshaped) return null;
   const style = wallpaper && frame ? frame.style : FULL_FRAME_STYLE;
   // Fill: the recording takes the output's shape. Fit: its own shape, letterboxed.
   const shapeWidth = fill ? width : sourceWidth;
@@ -407,30 +435,7 @@ async function copyVideo(
       const timestamp = offset + local;
       const duration = Math.max(1 / 240, until - local);
       if (framer && ctx) {
-        const rawTime = sample.timestamp;
-        const bubble = framer.bubble;
-        const cameraFrame =
-          cameraFeed && bubble ? await cameraFeed.frameAt(cameraTime(rawTime, bubble.offsetSec)) : null;
-        composeFrame(ctx, framer.wallpaper, framer.rect, framer.style, (c, r) =>
-          drawCameraFrame(
-            framer,
-            c,
-            r,
-            rawTime,
-            (sx, sy, sw, sh) => sample.draw(c, sx, sy, sw, sh, r.x, r.y, r.width, r.height),
-            cameraFrame && bubble && cameraFeed
-              ? (bc, br) =>
-                  drawBubble(
-                    bc,
-                    br,
-                    bubble.layout,
-                    cameraFeed.width,
-                    cameraFeed.height,
-                    (sx, sy, sw, sh, dx, dy, dw, dh) => cameraFrame.draw(bc, sx, sy, sw, sh, dx, dy, dw, dh),
-                  )
-              : undefined,
-          ),
-        );
+        await composeSample(framer, ctx, sample, sample.timestamp, cameraFeed);
         const framed = new VideoSample(framer.canvas, { timestamp, duration });
         try {
           await source.add(framed);

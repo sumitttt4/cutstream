@@ -47,7 +47,9 @@ export interface ExportResult {
   fileName: string;
   sizeBytes: number;
   durationSec: number;
-  path: "webcodecs" | "mediarecorder";
+  path: "webcodecs" | "mediarecorder" | "gif";
+  /** Extra facts for the result line (GIF size, clipping). */
+  detail?: string;
 }
 
 export interface ExportState {
