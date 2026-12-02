@@ -24,6 +24,8 @@ import { framedRect, type FrameStyle, type Rect } from "@/lib/export/frame-layou
 import type { KeptSpan } from "@/lib/types";
 import { cameraFor, drawPointerOverlay, planRenders, type CameraPlan } from "@/lib/zoom/camera-plan";
 import { viewRect } from "@/lib/zoom/zoom-planner";
+import { cueAt, type CaptionCue, type CaptionPosition, type CaptionStyle } from "@/lib/captions/captions";
+import { captionFontFamily, drawCaption } from "@/lib/captions/draw-caption";
 
 export interface ExportRequest {
   media: Blob;
@@ -36,6 +38,14 @@ export interface ExportRequest {
   frame?: { background: BackgroundChoice; style: FrameStyle } | null;
   /** Auto-zoom and cursor for tab recordings. Absent = no camera moves. */
   camera?: CameraPlan | null;
+  /** Captions to burn in (raw-timed cues). Absent = none. */
+  captions?: BurnedCaptions | null;
+}
+
+export interface BurnedCaptions {
+  cues: CaptionCue[];
+  style: CaptionStyle;
+  position: CaptionPosition;
 }
 
 /** A prepared wallpaper plus where the recording goes on it; one per export. */
@@ -46,6 +56,8 @@ interface Framer {
   rect: Rect;
   style: FrameStyle;
   camera: CameraPlan | null;
+  captions: BurnedCaptions | null;
+  captionFont: string;
   sourceWidth: number;
   sourceHeight: number;
 }
@@ -65,12 +77,16 @@ function drawCameraFrame(
 ): void {
   if (!framer.camera) {
     draw(0, 0, framer.sourceWidth, framer.sourceHeight);
-    return;
+  } else {
+    const camera = cameraFor(framer.camera, t);
+    const view = viewRect(camera, framer.sourceWidth, framer.sourceHeight);
+    draw(view.sx, view.sy, view.sw, view.sh);
+    drawPointerOverlay(ctx, framer.camera, t, camera, rect);
   }
-  const camera = cameraFor(framer.camera, t);
-  const view = viewRect(camera, framer.sourceWidth, framer.sourceHeight);
-  draw(view.sx, view.sy, view.sw, view.sh);
-  drawPointerOverlay(ctx, framer.camera, t, camera, rect);
+  if (framer.captions) {
+    const cue = cueAt(framer.captions.cues, t);
+    if (cue) drawCaption(ctx, rect, cue.text, framer.captions.style, framer.captions.position, framer.captionFont);
+  }
 }
 
 async function prepareFramer(
@@ -80,17 +96,29 @@ async function prepareFramer(
   sourceWidth: number,
   sourceHeight: number,
   cameraPlan: CameraPlan | null = null,
+  captionPlan: BurnedCaptions | null = null,
 ): Promise<Framer | null> {
   const camera = planRenders(cameraPlan) ? cameraPlan : null;
+  const captions = captionPlan && captionPlan.cues.length > 0 ? captionPlan : null;
   const wallpaper =
     frame && frame.background.kind !== "none" ? await paintWallpaper(frame.background, width, height) : null;
-  if (!wallpaper && !camera) return null;
+  if (!wallpaper && !camera && !captions) return null;
   const style = wallpaper && frame ? frame.style : FULL_FRAME_STYLE;
   const rect = wallpaper
     ? framedRect(width, height, sourceWidth, sourceHeight, style.padding)
     : { x: 0, y: 0, width, height };
   if (wallpaper) bakeShadow(wallpaper, rect, style);
-  return { wallpaper, canvas: makeCanvas(width, height), rect, style, camera, sourceWidth, sourceHeight };
+  return {
+    wallpaper,
+    canvas: makeCanvas(width, height),
+    rect,
+    style,
+    camera,
+    captions,
+    captionFont: captionFontFamily(),
+    sourceWidth,
+    sourceHeight,
+  };
 }
 
 export interface ExportedVideo {
@@ -136,6 +164,7 @@ async function exportWithWebCodecs({
   maxHeight = null,
   frame = null,
   camera = null,
+  captions = null,
 }: ExportRequest): Promise<ExportedVideo> {
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(media) });
   try {
@@ -146,7 +175,7 @@ async function exportWithWebCodecs({
 
     const source = { width: await videoTrack.getCodedWidth(), height: await videoTrack.getCodedHeight() };
     const { width, height } = cappedSize(source.width, source.height, maxHeight);
-    const framer = await prepareFramer(frame, width, height, source.width, source.height, camera);
+    const framer = await prepareFramer(frame, width, height, source.width, source.height, camera, captions);
     // With a wallpaper the frames are composed at output size, so the encoder never resizes.
     const resize = !framer && (width !== source.width || height !== source.height);
     const channels = decodableAudio ? await decodableAudio.getNumberOfChannels() : 0;
@@ -370,6 +399,7 @@ async function exportWithMediaRecorder({
   maxHeight = null,
   frame = null,
   camera = null,
+  captions = null,
 }: ExportRequest): Promise<ExportedVideo> {
   if (typeof MediaRecorder === "undefined") throw new Error("This browser cannot export video.");
   const url = URL.createObjectURL(media);
@@ -385,7 +415,15 @@ async function exportWithMediaRecorder({
   canvas.height = size.height;
   const ctx = canvas.getContext("2d", { alpha: false });
   if (!ctx) throw new Error("Could not create the export canvas.");
-  const framer = await prepareFramer(frame, canvas.width, canvas.height, video.videoWidth, video.videoHeight, camera);
+  const framer = await prepareFramer(
+    frame,
+    canvas.width,
+    canvas.height,
+    video.videoWidth,
+    video.videoHeight,
+    camera,
+    captions,
+  );
   const paint = () => {
     if (framer) {
       composeFrame(ctx, framer.wallpaper, framer.rect, framer.style, (c, r) =>

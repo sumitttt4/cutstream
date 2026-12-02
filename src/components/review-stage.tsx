@@ -5,6 +5,9 @@ import type { RefObject } from "react";
 import { cancelActiveExport } from "@/components/export-panel";
 import { sceneDataUrl } from "@/lib/backgrounds/wallpaper-canvas";
 import { useCameraPlan } from "@/components/use-camera-plan";
+import { useCaptions } from "@/components/use-captions";
+import { cueAt, type CaptionCue, type CaptionSettings } from "@/lib/captions/captions";
+import { drawCaption } from "@/lib/captions/draw-caption";
 import { framedRect } from "@/lib/export/frame-layout";
 import { cameraFor, drawPointerOverlay, normalisedView, planRenders, type CameraPlan } from "@/lib/zoom/camera-plan";
 import { generatedArtDataUrl, shaderSceneDataUrl } from "@/lib/backgrounds/shader-render";
@@ -50,10 +53,15 @@ export function ReviewStage({
   const preview = useFramePreview(source);
   const { plan: cameraPlan } = useCameraPlan();
   const zooming = planRenders(cameraPlan);
+  const { cues: captionCues, showing: captionsShowing } = useCaptions();
+  const captionSettings = useStudioStore((state) => state.captions);
+  const captionRef = useRef<HTMLCanvasElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
   // Where the recording sits in the stage: framed, or its own aspect (for zoom maths), or filling it.
-  const box: CSSProperties | undefined = preview?.video ?? (zooming && source ? outputBox(source) : undefined);
+  const box: CSSProperties | undefined =
+    preview?.video ?? ((zooming || captionsShowing) && source ? outputBox(source) : undefined);
   useCameraPreview(videoRef, overlayRef, zooming ? cameraPlan : null);
+  useCaptionPreview(videoRef, captionRef, captionsShowing ? captionCues : null, captionSettings);
 
   return (
     <div
@@ -79,6 +87,9 @@ export function ReviewStage({
         />
         {zooming ? (
           <canvas ref={overlayRef} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" />
+        ) : null}
+        {captionsShowing ? (
+          <canvas ref={captionRef} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" />
         ) : null}
       </div>
       <p className="pointer-events-none absolute bottom-2.5 left-2.5 rounded-[6px] border border-control-line bg-black/70 px-1.5 py-0.5 font-num text-[10px] uppercase tracking-wide text-muted-foreground backdrop-blur-sm">
@@ -250,4 +261,46 @@ function useWallpaperPreview(background: BackgroundChoice): string | null {
     return shader && shader.key === shaderKey ? shader.url : null;
   }
   return sync;
+}
+
+/** Draws the current caption over the player each frame, with the export's own renderer. */
+function useCaptionPreview(
+  videoRef: Ref<HTMLVideoElement | null>,
+  canvasRef: Ref<HTMLCanvasElement | null>,
+  cues: CaptionCue[] | null,
+  settings: CaptionSettings,
+) {
+  const { style, position } = settings;
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !cues) return;
+    let raf = 0;
+    let lastKey = "";
+    const frame = () => {
+      const canvas = canvasRef.current;
+      if (canvas) {
+        const rect = canvas.getBoundingClientRect();
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        const width = Math.max(1, Math.round(rect.width * dpr));
+        const height = Math.max(1, Math.round(rect.height * dpr));
+        const cue = cueAt(cues, video.currentTime);
+        const key = `${width}x${height}:${cue?.id ?? ""}:${cue?.text ?? ""}`;
+        if (key !== lastKey) {
+          lastKey = key;
+          if (canvas.width !== width || canvas.height !== height) {
+            canvas.width = width;
+            canvas.height = height;
+          }
+          const ctx = canvas.getContext("2d");
+          if (ctx) {
+            ctx.clearRect(0, 0, width, height);
+            if (cue) drawCaption(ctx, { x: 0, y: 0, width, height }, cue.text, style, position);
+          }
+        }
+      }
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [videoRef, canvasRef, cues, style, position]);
 }

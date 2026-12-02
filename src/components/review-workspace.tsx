@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import { AutoZoomPanel } from "@/components/auto-zoom-panel";
+import { CaptionsPanel } from "@/components/captions-panel";
 import { CutListPanel } from "@/components/cut-list-panel";
 import { ExportPanel } from "@/components/export-panel";
 import { ReviewStage } from "@/components/review-stage";
@@ -49,7 +50,9 @@ export function ReviewWorkspace() {
         state.manualCuts === previous.manualCuts &&
         state.disabledCutIds === previous.disabledCutIds &&
         state.trims === previous.trims &&
-        state.zoom === previous.zoom
+        state.zoom === previous.zoom &&
+        state.transcript === previous.transcript &&
+        state.captions === previous.captions
       ) {
         return;
       }
@@ -65,6 +68,8 @@ export function ReviewWorkspace() {
           disabledCutIds: current.disabledCutIds,
           trims: current.trims,
           zoom: current.zoom,
+          transcript: current.transcript ?? undefined,
+          captions: current.captions,
         }).catch(() => undefined);
       }, SAVE_DEBOUNCE_MS);
     });
@@ -161,6 +166,9 @@ export function ReviewWorkspace() {
       <aside className="flex min-w-0 flex-col divide-y divide-hairline border-t border-hairline bg-surface/40 lg:overflow-y-auto lg:border-l lg:border-t-0">
         <div className="px-4 py-5 sm:px-6">
           <ExportPanel onBeforeExport={() => engineRef.current?.pause()} />
+        </div>
+        <div className="px-4 py-5 sm:px-6">
+          <CaptionsPanel onJump={seek} />
         </div>
         <div className="px-4 py-5 sm:px-6">
           <AutoZoomPanel onJump={seek} />

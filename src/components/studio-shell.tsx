@@ -109,10 +109,23 @@ export function StudioShell() {
       const pointer = collected
         ? buildPointerTrack(collected.events, recording.mediaEpochMs, data.manifest.rawDurationSec, collected.viewport)
         : null;
-      if (pointer) {
-        data = { ...data, manifest: { ...data.manifest, pointer } };
-        void saveManifest(data.manifest).catch(() => undefined);
+      if (pointer) data = { ...data, manifest: { ...data.manifest, pointer } };
+      // The demo's scripted narration doubles as its transcript.
+      const spoken = capture?.spokenWords?.() ?? [];
+      if (spoken.length) {
+        const words = spoken
+          .map((word) => ({
+            start: (word.at - recording.mediaEpochMs) / 1000,
+            end: (word.at - recording.mediaEpochMs) / 1000 + word.duration,
+            text: word.text,
+          }))
+          .filter((word) => word.start >= 0 && word.end <= data.manifest.rawDurationSec + 0.5);
+        data = {
+          ...data,
+          manifest: { ...data.manifest, transcript: { version: 1, model: "script", language: "en", words } },
+        };
       }
+      if (pointer || spoken.length) void saveManifest(data.manifest).catch(() => undefined);
       if (data.media.size === 0) {
         end();
         setNotice("The take was too short to keep.");

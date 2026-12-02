@@ -18,14 +18,22 @@ export type ProFeature =
   /** Dithered wallpapers, uploads and framing behind exports. */
   | "backgrounds"
   /** Zoom on clicks and typing, plus a smooth cursor (tab recordings via the extension). */
-  | "autoZoom";
+  | "autoZoom"
+  /** On-device captions: burned in, or exported as SRT, VTT and text. */
+  | "captions";
 
 export const PRO_FEATURES: Record<ProFeature, string> = {
   autoCut: "Auto-cut silence and idle screens",
   autoThreshold: "Auto threshold",
   backgrounds: "Export backgrounds and framing",
   autoZoom: "Auto-zoom and smooth cursor for tab recordings",
+  captions: "Captions from your voice, made on your device",
 };
+
+/** Captions apply with Pro; the demo always shows them. */
+export function captionsAllowed(plan: Plan, source: CaptureSource | null | undefined): boolean {
+  return hasFeature(plan, "captions") || source === "demo";
+}
 
 /** Auto-zoom applies with Pro; the demo always shows it, like auto-cut. */
 export function autoZoomAllowed(plan: Plan, source: CaptureSource | null | undefined): boolean {

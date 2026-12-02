@@ -23,6 +23,10 @@ export default function PrivacyPage() {
         <p>
           Images you upload as export backgrounds are processed and kept in your browser too. They are never uploaded.
         </p>
+        <p>
+          Captions are made on your device by a speech model that your browser downloads once (from Hugging Face, or
+          from our own storage) and keeps in its cache. Your audio and transcript never leave the browser.
+        </p>
       </LegalSection>
 
       <LegalSection title="The browser extension">

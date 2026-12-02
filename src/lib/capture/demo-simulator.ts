@@ -20,6 +20,13 @@ const LINES = [
   "session.stop();",
 ];
 
+/** What the demo voice says, word by word (for its captions). */
+const NARRATION = (
+  "Here is how CutStream keeps only the speech. Each frame we check the level against a threshold. " +
+  "Quiet stretches get cut while you record, and frozen screens go too. " +
+  "When you stop, the timeline is already trimmed, so you just export."
+).split(" ");
+
 export function startDemoSimulator(): ActiveCapture {
   if (typeof document === "undefined") {
     throw new CaptureError("The live demo needs a browser.", "unavailable");
@@ -95,6 +102,7 @@ export function startDemoSimulator(): ActiveCapture {
       idleFrozen = false;
       track(paint(drawing, font, elapsed, kind), kind);
     }
+    if (kind === "speak") speak();
 
     raf = requestAnimationFrame(frame);
   };
@@ -122,6 +130,20 @@ export function startDemoSimulator(): ActiveCapture {
     lastCaretX = caret.x;
   };
 
+  // The words the demo voice "says", so captions can be shown without a speech model.
+  const spoken: Array<{ at: number; duration: number; text: string }> = [];
+  let nextWordAt = 0;
+  let wordIndex = 0;
+  const speak = () => {
+    const at = Date.now();
+    if (at < nextWordAt) return;
+    const text = NARRATION[wordIndex % NARRATION.length];
+    const duration = 0.18 + text.length * 0.035;
+    spoken.push({ at, duration, text });
+    wordIndex += 1;
+    nextWordAt = at + duration * 1000 + 70;
+  };
+
   paint(drawing, font, 0, "speak");
   raf = requestAnimationFrame(frame);
 
@@ -129,6 +151,7 @@ export function startDemoSimulator(): ActiveCapture {
     source: "demo",
     stream,
     warning: null,
+    spokenWords: () => [...spoken],
     pointerEvents: () => (pointer.length ? { events: [...pointer], viewport: { width: WIDTH, height: HEIGHT } } : null),
     stop() {
       if (stopped) return;

@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { analyzeSession, type EditState } from "@/lib/detectors/analyze";
 import { autoCutAllowed } from "@/lib/licence/plan";
 import { DEFAULT_ZOOM, type ZoomSettings } from "@/lib/zoom/zoom-planner";
+import { DEFAULT_CAPTIONS, type CaptionSettings, type Transcript } from "@/lib/captions/captions";
 import { useLicenceStore } from "@/store/use-licence-store";
 import type { CutList } from "@/lib/detectors/cut-merger";
 import type { LiveSnapshot } from "@/lib/detectors/live-detector";
@@ -119,6 +120,11 @@ interface StudioState {
   /** Auto-zoom choices for the open take (saved with it). */
   zoom: ZoomSettings;
   setZoom: (patch: Partial<ZoomSettings>) => void;
+  /** Speech for the open take, once transcribed. */
+  transcript: Transcript | null;
+  setTranscript: (transcript: Transcript | null) => void;
+  captions: CaptionSettings;
+  setCaptions: (patch: Partial<CaptionSettings>) => void;
 }
 
 export const useStudioStore = create<StudioState>((set, get) => {
@@ -219,6 +225,10 @@ export const useStudioStore = create<StudioState>((set, get) => {
     refreshCutList: () => set({ cutList: recompute(editState()) }),
     zoom: DEFAULT_ZOOM,
     setZoom: (patch) => set({ zoom: { ...get().zoom, ...patch } }),
+    transcript: null,
+    setTranscript: (transcript) => set({ transcript }),
+    captions: DEFAULT_CAPTIONS,
+    setCaptions: (patch) => set({ captions: { ...get().captions, ...patch } }),
     setLive: (live) => set({ live }),
 
     openReview: (data, recovered) => {
@@ -244,6 +254,8 @@ export const useStudioStore = create<StudioState>((set, get) => {
         review,
         ...edit,
         zoom: { ...DEFAULT_ZOOM, ...data.manifest.zoom },
+        transcript: data.manifest.transcript ?? null,
+        captions: { ...DEFAULT_CAPTIONS, ...data.manifest.captions },
         past: [],
         future: [],
         mode: "auto",

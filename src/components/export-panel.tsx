@@ -7,6 +7,7 @@ import { ExportCancelled, exportTrimmed } from "@/lib/export/video-exporter";
 import { formatElapsed } from "@/lib/format-elapsed";
 import { useLicenceStore } from "@/store/use-licence-store";
 import { useCameraPlan } from "@/components/use-camera-plan";
+import { useCaptions } from "@/components/use-captions";
 import { useFrameStore } from "@/store/use-frame-store";
 import { useStudioStore } from "@/store/use-studio-store";
 import { BackgroundPicker } from "@/components/background-picker";
@@ -28,6 +29,8 @@ export function ExportPanel({ onBeforeExport }: { onBeforeExport: () => void }) 
   const setNotice = useStudioStore((state) => state.setNotice);
   const setError = useStudioStore((state) => state.setError);
   const { plan: cameraPlan } = useCameraPlan();
+  const { cues: captionCues, showing: captionsShowing } = useCaptions();
+  const captions = useStudioStore((state) => state.captions);
 
   if (!review || !cutList) return null;
   const running = exportState.status === "running";
@@ -58,6 +61,7 @@ export function ExportPanel({ onBeforeExport }: { onBeforeExport: () => void }) 
           return pro && background.kind !== "none" ? { background, style } : null;
         })(),
         camera: cameraPlan,
+        captions: captionsShowing ? { cues: captionCues, style: captions.style, position: captions.position } : null,
         onProgress: (progress) => {
           const now = performance.now();
           if (progress < 1 && now - lastReport < 100) return;

@@ -41,6 +41,7 @@ export function softwareApplication(proPriceLabel: string, url = SITE_URL): Json
       "Unlimited MP4 export with WebCodecs, no watermark",
       "Edit decision list (EDL) export",
       "Dithered export backgrounds (Pro)",
+      "On-device captions with SRT and VTT export (Pro)",
       "Auto-zoom on clicks and typing with a smooth cursor, via the Chrome extension (Pro)",
       "Recordings never leave the browser",
     ],

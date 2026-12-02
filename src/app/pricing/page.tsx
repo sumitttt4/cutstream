@@ -28,6 +28,7 @@ const FREE = [
 const PRO = [
   "Everything in Free",
   "Auto-cut silence and idle screens, live while you record",
+  "Captions from your voice, made on your device, plus SRT and VTT files",
   "Tunable rules and auto threshold for each take",
   "Export backgrounds: dithered scenes or your own image",
   "Auto-zoom on clicks and typing, with a smooth cursor (Chrome extension)",

@@ -1,3 +1,4 @@
+import type { CaptionSettings, Transcript } from "@/lib/captions/captions";
 import type { PointerTrack, RawPointerEvent } from "@/lib/zoom/pointer-track";
 import type { ZoomSettings } from "@/lib/zoom/zoom-planner";
 export type StudioPhase = "idle" | "recording" | "review" | "exporting";
@@ -83,6 +84,10 @@ export interface SessionManifest {
   pointer?: PointerTrack;
   /** Auto-zoom choices for this take. */
   zoom?: ZoomSettings;
+  /** Word-timed speech, made on this device (or scripted for the demo). */
+  transcript?: Transcript;
+  /** Caption choices: on/off, style, position and edited cue text. */
+  captions?: CaptionSettings;
 }
 
 /** Everything needed to open a session in review: media plus the saved envelopes. */
@@ -100,4 +105,6 @@ export interface ActiveCapture {
   stop: () => void;
   /** Pointer events captured alongside (the demo's synthetic ones). */
   pointerEvents?: () => { events: RawPointerEvent[]; viewport: { width: number; height: number } } | null;
+  /** Scripted words the demo "spoke", with wall-clock times (epoch ms). */
+  spokenWords?: () => Array<{ at: number; duration: number; text: string }>;
 }
