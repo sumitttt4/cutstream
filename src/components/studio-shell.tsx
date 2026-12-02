@@ -2,16 +2,24 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { HeaderBar } from "@/components/header-bar";
+import { LiveControlBar } from "@/components/live-control-bar";
+import { RecoveryBanner } from "@/components/recovery-banner";
+import { ReviewWorkspace } from "@/components/review-workspace";
 import { VideoStage } from "@/components/video-stage";
 import { startDemoSimulator } from "@/lib/capture/demo-simulator";
 import { captureErrorMessage } from "@/lib/capture/errors";
-import {
-  getCaptureResourceSnapshot,
-  subscribeCaptureResources,
-} from "@/lib/capture/resources";
+import { startRecordingSession, type RecordingSession } from "@/lib/capture/recording-session";
+import { getCaptureResourceSnapshot, subscribeCaptureResources } from "@/lib/capture/resources";
+import { detectExtension, startPointerCapture, type PointerCapture } from "@/lib/capture/extension-bridge";
 import { startScreenCapture } from "@/lib/capture/screen-capture";
-import type { ActiveCapture } from "@/lib/types";
+import { saveManifest } from "@/lib/storage/opfs-store";
+import { buildPointerTrack } from "@/lib/zoom/pointer-track";
+import { deleteSession, listSessions, loadSession } from "@/lib/storage/opfs-store";
+import type { ActiveCapture, SessionManifest } from "@/lib/types";
 import { useStudioStore } from "@/store/use-studio-store";
+import { Button } from "@/components/ui/button";
+import { autoCutAllowed } from "@/lib/licence/plan";
+import { bootLicence, useLicenceStore } from "@/store/use-licence-store";
 
 export function StudioShell() {
   const phase = useStudioStore((state) => state.phase);
@@ -21,26 +29,36 @@ export function StudioShell() {
   const warning = useStudioStore((state) => state.warning);
   const error = useStudioStore((state) => state.error);
   const notice = useStudioStore((state) => state.notice);
+  const rules = useStudioStore((state) => state.rules);
+  const live = useStudioStore((state) => state.live);
+  const review = useStudioStore((state) => state.review);
   const begin = useStudioStore((state) => state.begin);
   const end = useStudioStore((state) => state.end);
   const setError = useStudioStore((state) => state.setError);
   const setNotice = useStudioStore((state) => state.setNotice);
+  const setLive = useStudioStore((state) => state.setLive);
+  const openReview = useStudioStore((state) => state.openReview);
+  const closeReview = useStudioStore((state) => state.closeReview);
 
   const sessionRef = useRef<ActiveCapture | null>(null);
+  const recordingRef = useRef<RecordingSession | null>(null);
   const tokenRef = useRef(0);
+  const pointerRef = useRef<PointerCapture | null>(null);
+  /** Version of the CutStream extension in this browser, or null. */
+  const [extensionVersion, setExtensionVersion] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [busy, setBusy] = useState(false);
+  const [finishing, setFinishing] = useState(false);
   const [playbackBlocked, setPlaybackBlocked] = useState(false);
+  const [recoverable, setRecoverable] = useState<SessionManifest | null>(null);
+  const [recovering, setRecovering] = useState(false);
+  const debug = useSyncExternalStore(subscribeIsolation, readDebug, readDebugDuringRender);
   const resources = useSyncExternalStore(
     subscribeCaptureResources,
     getCaptureResourceSnapshot,
     getCaptureResourceSnapshot,
   );
-  const isolated = useSyncExternalStore(
-    subscribeIsolation,
-    readIsolation,
-    readIsolationDuringRender,
-  );
+  const isolated = useSyncExternalStore(subscribeIsolation, readIsolation, readIsolationDuringRender);
 
   const clearPreview = useCallback(() => {
     const video = videoRef.current;
@@ -64,22 +82,58 @@ export function StudioShell() {
     });
   }, []);
 
-  const stop = useCallback(() => {
+  /** Stop: finalize the take and open the pre-trimmed review. */
+  const stop = useCallback(async () => {
     tokenRef.current += 1;
-    const current = sessionRef.current;
+    const capture = sessionRef.current;
+    const recording = recordingRef.current;
+    const collected = pointerRef.current?.stop() ?? capture?.pointerEvents?.() ?? null;
+    pointerRef.current = null;
     sessionRef.current = null;
+    recordingRef.current = null;
     setBusy(false);
     setPlaybackBlocked(false);
     clearPreview();
-    current?.stop();
-    end();
-  }, [clearPreview, end]);
+
+    if (!recording) {
+      capture?.stop();
+      end();
+      return;
+    }
+
+    setFinishing(true);
+    try {
+      let data = await recording.finish(useStudioStore.getState().rules);
+      capture?.stop();
+      // Tab recordings with the extension: keep the pointer track for auto-zoom.
+      const pointer = collected
+        ? buildPointerTrack(collected.events, recording.mediaEpochMs, data.manifest.rawDurationSec, collected.viewport)
+        : null;
+      if (pointer) {
+        data = { ...data, manifest: { ...data.manifest, pointer } };
+        void saveManifest(data.manifest).catch(() => undefined);
+      }
+      if (data.media.size === 0) {
+        end();
+        setNotice("The take was too short to keep.");
+        return;
+      }
+      openReview(data, false);
+      setRecoverable(null);
+    } catch (finishError) {
+      capture?.stop();
+      end();
+      setError(`The take could not be finished: ${captureErrorMessage(finishError)}`);
+    } finally {
+      setFinishing(false);
+    }
+  }, [clearPreview, end, openReview, setError, setNotice]);
 
   const adopt = useCallback(
     (capture: ActiveCapture) => {
-      const previous = sessionRef.current;
       sessionRef.current = capture;
-      if (previous && previous !== capture) previous.stop();
+      pointerRef.current?.stop();
+      pointerRef.current = capture.source === "screen" ? startPointerCapture(capture.stream.getVideoTracks()[0]) : null;
       playPreview(capture);
       begin({
         source: capture.source,
@@ -87,25 +141,46 @@ export function StudioShell() {
         warning: capture.warning,
       });
       if (capture.warning) setNotice(capture.warning);
+      setRecoverable(null);
+
+      const token = tokenRef.current;
+      void startRecordingSession(capture, useStudioStore.getState().rules)
+        .then((recording) => {
+          if (tokenRef.current !== token || sessionRef.current !== capture) {
+            recording.abort();
+            return;
+          }
+          recordingRef.current = recording;
+          if (!recording.persistent) {
+            setNotice("Session storage is unavailable, so this take is kept in memory only.");
+          }
+        })
+        .catch((recordError: unknown) => {
+          if (tokenRef.current !== token) return;
+          setError(`Recording could not start: ${captureErrorMessage(recordError)}`);
+          tokenRef.current += 1;
+          sessionRef.current = null;
+          clearPreview();
+          capture.stop();
+          end();
+        });
     },
-    [begin, playPreview, setNotice],
+    [begin, clearPreview, end, playPreview, setError, setNotice],
   );
 
   const record = useCallback(() => {
-    if (busy) return;
+    if (busy || finishing) return;
     const token = tokenRef.current + 1;
     tokenRef.current = token;
     setBusy(true);
     setError(null);
 
     void startScreenCapture({
+      preferTab: extensionVersion !== null,
       onScreenShareEnded: () => {
         if (tokenRef.current !== token) return;
-        if (sessionRef.current) sessionRef.current = null;
-        setPlaybackBlocked(false);
-        clearPreview();
-        end();
         setNotice("Screen sharing ended.");
+        void stop();
       },
     })
       .then((capture) => {
@@ -122,10 +197,10 @@ export function StudioShell() {
       .finally(() => {
         if (tokenRef.current === token) setBusy(false);
       });
-  }, [adopt, busy, clearPreview, end, setError, setNotice]);
+  }, [adopt, busy, extensionVersion, finishing, setError, setNotice, stop]);
 
   const demo = useCallback(() => {
-    if (busy) return;
+    if (busy || finishing) return;
     tokenRef.current += 1;
     setError(null);
     try {
@@ -133,12 +208,72 @@ export function StudioShell() {
     } catch (demoError) {
       setError(captureErrorMessage(demoError));
     }
-  }, [adopt, busy, setError]);
+  }, [adopt, busy, finishing, setError]);
 
   const resume = useCallback(() => {
     const current = sessionRef.current;
     if (current) playPreview(current);
   }, [playPreview]);
+
+  const retake = useCallback(() => {
+    const recording = recordingRef.current;
+    if (!recording) return;
+    recording.markRetake();
+    setLive(recording.snapshot(useStudioStore.getState().rules, liveAutoCut()));
+  }, [setLive]);
+
+  const toggleManual = useCallback(() => {
+    const recording = recordingRef.current;
+    if (!recording) return;
+    recording.toggleManual();
+    setLive(recording.snapshot(useStudioStore.getState().rules, liveAutoCut()));
+  }, [setLive]);
+
+  const recover = useCallback(
+    (manifest: SessionManifest) => {
+      setRecovering(true);
+      loadSession(manifest.id)
+        .then((data) => {
+          openReview(data, true);
+          setRecoverable(null);
+        })
+        .catch((loadError: unknown) => {
+          setError(`That session could not be recovered: ${captureErrorMessage(loadError)}`);
+        })
+        .finally(() => setRecovering(false));
+    },
+    [openReview, setError],
+  );
+
+  // Load this browser's Pro licence (and recheck it once a day).
+  useEffect(() => bootLicence(), []);
+
+  // The extension adds auto-zoom to tab recordings; note whether it's here.
+  useEffect(() => {
+    let cancelled = false;
+    void detectExtension().then((version) => {
+      if (!cancelled) setExtensionVersion(version);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Offer the newest saved session on load.
+  useEffect(() => {
+    let cancelled = false;
+    listSessions()
+      .then((sessions) => {
+        const latest = sessions[0];
+        if (!cancelled && latest && latest.chunkCount > 0 && useStudioStore.getState().phase === "idle") {
+          setRecoverable(latest);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -160,6 +295,8 @@ export function StudioShell() {
 
   useEffect(() => {
     return () => {
+      recordingRef.current?.abort();
+      recordingRef.current = null;
       sessionRef.current?.stop();
       sessionRef.current = null;
     };
@@ -167,14 +304,35 @@ export function StudioShell() {
 
   useEffect(() => {
     if (phase !== "recording") return;
+    const tick = () => {
+      const recording = recordingRef.current;
+      if (recording) setLive(recording.snapshot(rules, liveAutoCut()));
+    };
+    tick();
+    const id = window.setInterval(tick, 250);
+    return () => window.clearInterval(id);
+  }, [phase, rules, setLive]);
+
+  useEffect(() => {
+    if (phase !== "recording") return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.repeat) return;
-      event.preventDefault();
-      stop();
+      if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (isTypingTarget(event.target)) return;
+      const key = event.key.toLowerCase();
+      if (event.key === "Escape") {
+        event.preventDefault();
+        void stop();
+      } else if (key === "x") {
+        event.preventDefault();
+        retake();
+      } else if (key === "m") {
+        event.preventDefault();
+        toggleManual();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [phase, stop]);
+  }, [phase, retake, stop, toggleManual]);
 
   useEffect(() => {
     if (!notice) return;
@@ -185,8 +343,14 @@ export function StudioShell() {
   const toast = error
     ? { tone: "error" as const, message: error, dismiss: () => setError(null) }
     : notice
-      ? { tone: "notice" as const, message: notice, dismiss: () => setNotice(null) }
+      ? {
+          tone: "notice" as const,
+          message: notice,
+          dismiss: () => setNotice(null),
+        }
       : null;
+
+  const reviewing = (phase === "review" || phase === "exporting") && review !== null;
 
   return (
     <div className="studio relative flex h-dvh min-h-0 flex-col overflow-hidden bg-canvas text-ink">
@@ -194,44 +358,79 @@ export function StudioShell() {
         phase={phase}
         source={source}
         busy={busy}
+        finishing={finishing}
+        recovered={review?.recovered ?? false}
         onRecord={record}
         onDemo={demo}
-        onStop={stop}
+        onStop={() => void stop()}
+        onClose={closeReview}
       />
-      <VideoStage
-        videoRef={videoRef}
-        stream={stream}
-        source={source}
-        startedAt={startedAt}
-        warning={warning}
-        playbackBlocked={playbackBlocked}
-        onResume={resume}
-      />
-      <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline px-4 py-2.5 font-mono text-xs tabular-nums text-muted sm:px-5">
-        <p>
-          {resources.liveTracks} live tracks · {resources.audioContexts} audio contexts
-        </p>
-        <p>{isolated}</p>
-      </footer>
+      {recoverable && phase === "idle" ? (
+        <RecoveryBanner
+          manifest={recoverable}
+          busy={recovering}
+          onRecover={() => recover(recoverable)}
+          onDiscard={() => {
+            void deleteSession(recoverable.id);
+            setRecoverable(null);
+          }}
+          onDismiss={() => setRecoverable(null)}
+        />
+      ) : null}
+      <main className="flex min-h-0 flex-1 flex-col">
+        {reviewing ? (
+          <ReviewWorkspace />
+        ) : (
+          <>
+            <VideoStage
+              videoRef={videoRef}
+              stream={stream}
+              source={source}
+              startedAt={startedAt}
+              warning={warning}
+              playbackBlocked={playbackBlocked}
+              finishing={finishing}
+              onResume={resume}
+              onRecord={record}
+              onDemo={demo}
+              busy={busy}
+            />
+            {phase === "recording" ? <LiveControlBar live={live} onRetake={retake} onManual={toggleManual} /> : null}
+          </>
+        )}
+      </main>
+      {/* Developer diagnostics (open the studio with ?debug to see them). */}
+      {debug ? (
+        <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline px-4 py-2.5 font-num text-xs tabular-nums text-muted-foreground sm:px-6">
+          <p>
+            {resources.liveTracks} live tracks, {resources.audioContexts} audio contexts
+          </p>
+          <p>{isolated}</p>
+        </footer>
+      ) : null}
       {toast ? (
-        <div className="pointer-events-none absolute inset-x-0 bottom-14 flex justify-center px-4">
+        <div
+          key={toast.message}
+          className="pointer-events-none absolute inset-x-0 bottom-14 z-20 flex justify-center px-4"
+        >
           <div
-            className="pointer-events-auto flex max-w-md items-start gap-3 border border-hairline bg-surface px-3 py-2 text-sm"
+            className={`studio-enter pointer-events-auto flex max-w-md items-center gap-3 rounded-panel border bg-raised py-2 pl-3.5 pr-2 text-sm shadow-[0_12px_32px_rgba(0,0,0,0.55)] ${toast.tone === "error" ? "border-rec/40" : "border-control-line"}`}
             role={toast.tone === "error" ? "alert" : "status"}
           >
             <p className="leading-5">{toast.message}</p>
-            <button
-              type="button"
-              className="studio-button studio-button-secondary h-8 px-2"
-              onClick={toast.dismiss}
-            >
+            <Button size="lg" variant="outline" className="h-8 shrink-0 px-2.5" onClick={toast.dismiss}>
               Dismiss
-            </button>
+            </Button>
           </div>
         </div>
       ) : null}
     </div>
   );
+}
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
 }
 
 function subscribeIsolation() {
@@ -242,6 +441,19 @@ function readIsolation() {
   return window.crossOriginIsolated ? "Cross-origin isolated" : "Isolation missing";
 }
 
+function readDebug() {
+  return new URLSearchParams(window.location.search).has("debug");
+}
+
+function readDebugDuringRender() {
+  return false;
+}
+
 function readIsolationDuringRender() {
   return "Checking isolation";
+}
+
+/** Whether live auto-cut applies right now: Pro, or the scripted demo. */
+function liveAutoCut(): boolean {
+  return autoCutAllowed(useLicenceStore.getState().plan, useStudioStore.getState().source);
 }

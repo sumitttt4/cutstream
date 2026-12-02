@@ -6,6 +6,7 @@ import { watchAudioContext, watchTrack, releaseTrack } from "@/lib/capture/resou
 const WIDTH = 1280;
 const HEIGHT = 720;
 const CHARS_PER_SECOND = 18;
+const HOLD_CHARS = CHARS_PER_SECOND * 2;
 
 const LINES = [
   "function keepSpeech(levelDb: number) {",
@@ -56,10 +57,7 @@ export function startDemoSimulator(): ActiveCapture {
     voice.stop();
     canvas.remove();
     void audio.close();
-    throw new CaptureError(
-      error instanceof Error ? error.message : "Could not capture the demo canvas.",
-      "failed",
-    );
+    throw new CaptureError(error instanceof Error ? error.message : "Could not capture the demo canvas.", "failed");
   }
 
   const videoTrack = videoStream.getVideoTracks()[0];
@@ -95,10 +93,33 @@ export function startDemoSimulator(): ActiveCapture {
       }
     } else {
       idleFrozen = false;
-      paint(drawing, font, elapsed, kind);
+      track(paint(drawing, font, elapsed, kind), kind);
     }
 
     raf = requestAnimationFrame(frame);
+  };
+
+  // Synthetic pointer data, as the browser extension would record it, so the
+  // demo can show auto-zoom: a click on each new line, typing at the caret,
+  // and a pointer drifting near the caret.
+  const pointer: Array<{ at: number; x: number; y: number; kind: 0 | 1 | 2 }> = [];
+  let lastCaretX = -1;
+  let lastLine = -1;
+  let lastEventAt = 0;
+  const track = (caret: { x: number; y: number; line: number }, kind: DemoSegmentKind) => {
+    const at = Date.now();
+    if (at - lastEventAt < 120) return;
+    lastEventAt = at;
+    const x = caret.x / WIDTH;
+    const y = caret.y / HEIGHT;
+    pointer.push({ at, x: Math.min(1, x + 0.03), y: Math.min(1, y + 0.05), kind: 0 });
+    if (caret.line !== lastLine) {
+      pointer.push({ at, x: x + 0.02, y, kind: 1 });
+      lastLine = caret.line;
+    } else if (kind === "speak" && caret.x !== lastCaretX) {
+      pointer.push({ at, x, y, kind: 2 });
+    }
+    lastCaretX = caret.x;
   };
 
   paint(drawing, font, 0, "speak");
@@ -108,6 +129,7 @@ export function startDemoSimulator(): ActiveCapture {
     source: "demo",
     stream,
     warning: null,
+    pointerEvents: () => (pointer.length ? { events: [...pointer], viewport: { width: WIDTH, height: HEIGHT } } : null),
     stop() {
       if (stopped) return;
       stopped = true;
@@ -168,7 +190,8 @@ function createVoice(audio: AudioContext, destination: MediaStreamAudioDestinati
     setSpeaking(speaking: boolean, elapsed: number) {
       const syllable = Math.sin(elapsed * Math.PI * 8);
       const shaped = speaking ? Math.max(0, syllable) ** 1.4 : 0;
-      const level = shaped * 0.9;
+      // Speech peaks land around -24 dBFS, well above the -38 dBFS gate.
+      const level = shaped * 3.6;
       voiceGain.gain.setTargetAtTime(level, audio.currentTime, 0.03);
       if (speaking) {
         const pitch = 128 + Math.sin(elapsed * 3.1) * 18;
@@ -199,7 +222,7 @@ function paint(
   font: string,
   elapsed: number,
   kind: DemoSegmentKind,
-) {
+): { x: number; y: number; line: number } {
   ctx.fillStyle = "#0c0c0e";
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
@@ -211,12 +234,14 @@ function paint(
   ctx.fillText("session.ts", 28, 32);
 
   const label = kind === "speak" ? "speaking" : kind === "idle" ? "screen idle" : "pause";
-  ctx.fillStyle = kind === "speak" ? "#ef4444" : "#71717a";
+  ctx.fillStyle = kind === "speak" ? "#4f6bff" : "#71717a";
   ctx.textAlign = "right";
   ctx.fillText(label, WIDTH - 28, 32);
   ctx.textAlign = "left";
 
-  const budget = Math.min(totalChars(), Math.floor(activeSeconds(elapsed) * CHARS_PER_SECOND));
+  // Typing restarts after a short hold so long demos keep producing motion.
+  const typed = Math.floor(activeSeconds(elapsed) * CHARS_PER_SECOND);
+  const budget = Math.min(totalChars(), typed % (totalChars() + HOLD_CHARS));
   let remaining = budget;
   let cursorLine = 0;
   let cursorColumn = 0;
@@ -239,11 +264,11 @@ function paint(
     if (take < line.length) break;
   }
 
+  const shown = (LINES[cursorLine] ?? "").slice(0, cursorColumn);
+  const caretX = 84 + ctx.measureText(shown).width + 3;
+  const caretY = 112 + cursorLine * 40;
   if (kind !== "idle" && Math.floor(elapsed * 2) % 2 === 0) {
-    const shown = (LINES[cursorLine] ?? "").slice(0, cursorColumn);
-    const caretX = 84 + ctx.measureText(shown).width + 3;
-    const caretY = 112 + cursorLine * 40;
-    ctx.fillStyle = "#ef4444";
+    ctx.fillStyle = "#4f6bff";
     ctx.fillRect(caretX, caretY - 18, 10, 22);
   }
 
@@ -251,13 +276,9 @@ function paint(
   ctx.fillRect(0, 640, WIDTH, 80);
   ctx.font = `16px ${font}`;
   ctx.fillStyle = "#a1a1aa";
-  const footer =
-    kind === "idle"
-      ? "screen frozen"
-      : kind === "speak"
-        ? "voice on"
-        : "voice quiet";
+  const footer = kind === "idle" ? "screen frozen" : kind === "speak" ? "voice on" : "voice quiet";
   ctx.fillText(footer, 28, 688);
+  return { x: caretX, y: caretY - 7, line: cursorLine };
 }
 
 function totalChars(): number {
@@ -265,6 +286,6 @@ function totalChars(): number {
 }
 
 function readMonoFont(): string {
-  const family = getComputedStyle(document.body).getPropertyValue("--font-plex").trim();
+  const family = getComputedStyle(document.body).getPropertyValue("--font-geist-mono").trim();
   return family || "ui-monospace, monospace";
 }

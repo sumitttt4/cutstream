@@ -1,0 +1,57 @@
+/** Browser side of the licence: purchase link, labels and calls to the licence routes. */
+
+/** Polar checkout link for the one-time Pro product (create it in the Polar dashboard). */
+export const CHECKOUT_URL = process.env.NEXT_PUBLIC_POLAR_CHECKOUT_URL || "";
+/** Where buyers find their key again (Polar's customer portal for your organization). */
+export const PORTAL_URL = process.env.NEXT_PUBLIC_POLAR_PORTAL_URL || "";
+/** Display price, e.g. "$69". The charge itself is set in Polar. */
+export const PRO_PRICE_LABEL = process.env.NEXT_PUBLIC_PRO_PRICE_LABEL || "One-time";
+
+export type LicenceReply =
+  | { ok: true; activationId: string }
+  | { ok: false; reason: "invalid" | "limit" | "unavailable" | "rate_limited" };
+
+async function call(path: string, body: Record<string, string>): Promise<LicenceReply> {
+  try {
+    const response = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      cache: "no-store",
+    });
+    const reply = (await response.json().catch(() => null)) as LicenceReply | null;
+    if (reply && typeof reply.ok === "boolean") return reply;
+    return { ok: false, reason: "unavailable" };
+  } catch {
+    return { ok: false, reason: "unavailable" };
+  }
+}
+
+export const activateKey = (key: string, label: string) => call("/api/licence/activate", { key, label });
+export const validateKey = (key: string, activationId: string) => call("/api/licence/validate", { key, activationId });
+export const deactivateKey = (key: string, activationId: string) =>
+  call("/api/licence/deactivate", { key, activationId }).then((reply) => reply.ok);
+
+/** A readable name for this browser in the Polar activation list, e.g. "Chrome on macOS". */
+export function browserLabel(): string {
+  if (typeof navigator === "undefined") return "Browser";
+  const ua = navigator.userAgent;
+  const browser = /Edg\//.test(ua)
+    ? "Edge"
+    : /Firefox\//.test(ua)
+      ? "Firefox"
+      : /Chrome\//.test(ua)
+        ? "Chrome"
+        : /Safari\//.test(ua)
+          ? "Safari"
+          : "Browser";
+  const os = /Mac OS X/.test(ua) ? "macOS" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "";
+  return os ? `${browser} on ${os}` : browser;
+}
+
+export const REASON_TEXT: Record<Exclude<LicenceReply, { ok: true }>["reason"], string> = {
+  invalid: "That key wasn't recognised. Check it against your receipt email.",
+  limit: "This key is active on the maximum number of browsers. Deactivate it on one of them first.",
+  unavailable: "Couldn't reach the licence server. Check your connection and try again.",
+  rate_limited: "Too many attempts. Wait a minute and try again.",
+};
