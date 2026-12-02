@@ -13,6 +13,7 @@ import { getCaptureResourceSnapshot, subscribeCaptureResources } from "@/lib/cap
 import { detectExtension, startPointerCapture, type PointerCapture } from "@/lib/capture/extension-bridge";
 import { startScreenCapture } from "@/lib/capture/screen-capture";
 import { saveCameraMedia, saveManifest } from "@/lib/storage/opfs-store";
+import type { MediaClock } from "@/lib/capture/media-clock";
 import { startCameraRecorder, type CameraRecorder } from "@/lib/capture/camera-recorder";
 import { useCameraStore } from "@/store/use-camera-store";
 import { buildPointerTrack } from "@/lib/zoom/pointer-track";
@@ -46,6 +47,8 @@ export function StudioShell() {
   const pointerRef = useRef<PointerCapture | null>(null);
   const cameraRef = useRef<CameraRecorder | null>(null);
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
+  // The take's clock (pauses removed), for the on-screen timer.
+  const [clock, setClock] = useState<MediaClock | null>(null);
   /** Version of the CutStream extension in this browser, or null. */
   const [extensionVersion, setExtensionVersion] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -94,6 +97,7 @@ export function StudioShell() {
     const camera = cameraRef.current;
     cameraRef.current = null;
     setCameraStream(null);
+    setClock(null);
     sessionRef.current = null;
     recordingRef.current = null;
     setBusy(false);
@@ -111,20 +115,20 @@ export function StudioShell() {
     try {
       let data = await recording.finish(useStudioStore.getState().rules);
       capture?.stop();
+      // Wall-clock events land on the media timeline; anything from a pause is dropped.
+      const toMedia = (epochMs: number) => recording.clock.mediaAtEpoch(epochMs, performance.timeOrigin);
       // Tab recordings with the extension: keep the pointer track for auto-zoom.
       const pointer = collected
-        ? buildPointerTrack(collected.events, recording.mediaEpochMs, data.manifest.rawDurationSec, collected.viewport)
+        ? buildPointerTrack(collected.events, toMedia, data.manifest.rawDurationSec, collected.viewport)
         : null;
       if (pointer) data = { ...data, manifest: { ...data.manifest, pointer } };
       // The demo's scripted narration doubles as its transcript.
       const spoken = capture?.spokenWords?.() ?? [];
       if (spoken.length) {
         const words = spoken
-          .map((word) => ({
-            start: (word.at - recording.mediaEpochMs) / 1000,
-            end: (word.at - recording.mediaEpochMs) / 1000 + word.duration,
-            text: word.text,
-          }))
+          .map((word) => ({ start: toMedia(word.at), duration: word.duration, text: word.text }))
+          .filter((word): word is { start: number; duration: number; text: string } => word.start !== null)
+          .map((word) => ({ start: word.start, end: word.start + word.duration, text: word.text }))
           .filter((word) => word.start >= 0 && word.end <= data.manifest.rawDurationSec + 0.5);
         data = {
           ...data,
@@ -135,9 +139,13 @@ export function StudioShell() {
       if (camera) {
         const cameraMedia = await camera.stop().catch(() => null);
         if (cameraMedia && cameraMedia.size > 0) {
-          const recorderStart = recording.mediaEpochMs - performance.timeOrigin;
+          // The camera pauses with the screen, so after its start both share the same gaps.
+          const { origin } = recording.clock;
           const info = {
-            offsetSec: (camera.startedAt - recorderStart) / 1000,
+            offsetSec:
+              camera.startedAt < origin
+                ? (camera.startedAt - origin) / 1000
+                : recording.clock.elapsedSec(camera.startedAt),
             mimeType: camera.mimeType,
             width: camera.width,
             height: camera.height,
@@ -187,6 +195,8 @@ export function StudioShell() {
               return;
             }
             cameraRef.current = camera;
+            // Paused while the camera was starting: hold it too.
+            if (recordingRef.current?.clock.paused) camera.pause();
             setCameraStream(camera.stream);
           },
           () => setNotice("The camera could not start, so this take is screen only."),
@@ -201,6 +211,7 @@ export function StudioShell() {
             return;
           }
           recordingRef.current = recording;
+          setClock(recording.clock);
           if (!recording.persistent) {
             setNotice("Session storage is unavailable, so this take is kept in memory only.");
           }
@@ -282,7 +293,10 @@ export function StudioShell() {
   const togglePause = useCallback(() => {
     const recording = recordingRef.current;
     if (!recording) return;
-    recording.togglePause();
+    const paused = recording.togglePause();
+    // The webcam is its own recording: pause it in step with the screen.
+    if (paused) cameraRef.current?.pause();
+    else cameraRef.current?.resume();
     setLive(recording.snapshot(useStudioStore.getState().rules));
   }, [setLive]);
 
@@ -417,6 +431,7 @@ export function StudioShell() {
         busy={busy}
         finishing={finishing}
         recovered={review?.recovered ?? false}
+        paused={phase === "recording" && live?.paused === true}
         onRecord={record}
         onDemo={demo}
         onStop={() => void stop()}
@@ -444,6 +459,7 @@ export function StudioShell() {
               stream={stream}
               source={source}
               startedAt={startedAt}
+              clock={clock}
               warning={warning}
               playbackBlocked={playbackBlocked}
               finishing={finishing}
@@ -452,7 +468,7 @@ export function StudioShell() {
               onDemo={demo}
               busy={busy}
               cameraStream={cameraStream}
-              paused={phase === "recording" && live?.pausedAt != null}
+              paused={phase === "recording" && live?.paused === true}
             />
             {phase === "recording" ? (
               <LiveControlBar live={live} onRetake={retake} onManual={toggleManual} onPause={togglePause} />

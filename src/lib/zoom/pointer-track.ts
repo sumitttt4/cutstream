@@ -37,19 +37,21 @@ export interface RawPointerEvent {
 
 /**
  * Builds a track from raw extension events: aligns them to the recording's
- * t = 0, drops anything outside the take, sorts, clamps and rounds.
+ * t = 0, drops anything outside the take (or inside a pause), sorts, clamps
+ * and rounds. `toMedia` is the epoch ms of media t = 0, or a function that maps
+ * an event's epoch ms to media seconds (null = not recorded).
  */
 export function buildPointerTrack(
   events: readonly RawPointerEvent[],
-  mediaEpochMs: number,
+  toMedia: number | ((epochMs: number) => number | null),
   durationSec: number,
   viewport: { width: number; height: number },
 ): PointerTrack | null {
   const samples: PointerSample[] = [];
   const shortcuts: Array<[number, string]> = [];
   for (const event of events) {
-    const t = (event.at - mediaEpochMs) / 1000;
-    if (!(t >= 0 && t <= durationSec)) continue;
+    const t = typeof toMedia === "number" ? (event.at - toMedia) / 1000 : toMedia(event.at);
+    if (t === null || !(t >= 0 && t <= durationSec)) continue;
     if (event.kind === POINTER_KIND.shortcut) {
       if (isShortcutLabel(event.label)) shortcuts.push([round(t, 3), event.label]);
       continue;

@@ -5,7 +5,7 @@ import type { PointerTrack, RawPointerEvent } from "@/lib/zoom/pointer-track";
 import type { ZoomSettings } from "@/lib/zoom/zoom-planner";
 export type StudioPhase = "idle" | "recording" | "review" | "exporting";
 export type CaptureSource = "screen" | "demo";
-export type CutReason = "silence" | "idle" | "retake" | "manual" | "paused";
+export type CutReason = "silence" | "idle" | "retake" | "manual";
 
 export interface DetectorRules {
   silenceEnabled: boolean;

@@ -5,7 +5,6 @@ export const MIN_CUT_SEC = 0.05;
 
 /** When spans overlap, the merged cut takes the highest-priority reason. */
 export const REASON_PRIORITY: Record<CutReason, number> = {
-  paused: 4,
   manual: 3,
   retake: 2,
   idle: 1,

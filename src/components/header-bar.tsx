@@ -15,6 +15,7 @@ export function HeaderBar({
   busy,
   finishing,
   recovered,
+  paused = false,
   onRecord,
   onDemo,
   onStop,
@@ -25,6 +26,8 @@ export function HeaderBar({
   busy: boolean;
   finishing: boolean;
   recovered: boolean;
+  /** Recording is paused: the dot stops pulsing and turns amber. */
+  paused?: boolean;
   onRecord: () => void;
   onDemo: () => void;
   onStop: () => void;
@@ -38,7 +41,7 @@ export function HeaderBar({
   const status = finishing
     ? "Finishing"
     : recording
-      ? `Recording${sourceLabel ? ` ${sourceLabel.toLowerCase()}` : ""}`
+      ? `${paused ? "Paused" : "Recording"}${sourceLabel ? ` ${sourceLabel.toLowerCase()}` : ""}`
       : phase === "exporting"
         ? "Exporting"
         : reviewing
@@ -55,7 +58,7 @@ export function HeaderBar({
           role="status"
         >
           <span
-            className={`h-1.5 w-1.5 shrink-0 rounded-full ${recording ? "rec-dot bg-rec" : reviewing ? "bg-primary" : "bg-white/30"}`}
+            className={`h-1.5 w-1.5 shrink-0 rounded-full ${recording ? (paused ? "bg-amber" : "rec-dot bg-rec") : reviewing ? "bg-primary" : "bg-white/30"}`}
             aria-hidden
           />
           {status}

@@ -13,6 +13,9 @@ export interface CameraRecorder {
   height: number;
   mimeType: string;
   extension: string;
+  /** Pauses and resumes in step with the screen recorder. */
+  pause: () => void;
+  resume: () => void;
   /** Stops recording and releases the camera; resolves with the camera video. */
   stop: () => Promise<Blob>;
 }
@@ -44,6 +47,12 @@ export async function startCameraRecorder(): Promise<CameraRecorder> {
     height: settings.height ?? 720,
     mimeType: type,
     extension: type.includes("mp4") ? "mp4" : "webm",
+    pause: () => {
+      if (recorder.state === "recording") recorder.pause();
+    },
+    resume: () => {
+      if (recorder.state === "paused") recorder.resume();
+    },
     stop: () =>
       new Promise<Blob>((resolve) => {
         const finish = () => {

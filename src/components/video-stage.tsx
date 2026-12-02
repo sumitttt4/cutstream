@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { formatElapsed } from "@/lib/format-elapsed";
 import { watchAudioContext } from "@/lib/capture/resources";
 import type { CaptureSource } from "@/lib/types";
+import type { MediaClock } from "@/lib/capture/media-clock";
 import type { RefObject } from "react";
 import { Button } from "@/components/ui/button";
 
@@ -12,6 +13,7 @@ export function VideoStage({
   stream,
   source,
   startedAt,
+  clock = null,
   warning,
   playbackBlocked,
   finishing,
@@ -26,6 +28,8 @@ export function VideoStage({
   stream: MediaStream | null;
   source: CaptureSource | null;
   startedAt: number | null;
+  /** The take's clock: the timer shows recorded time and stops while paused. */
+  clock?: MediaClock | null;
   warning: string | null;
   playbackBlocked: boolean;
   finishing: boolean;
@@ -39,7 +43,7 @@ export function VideoStage({
   paused?: boolean;
 }) {
   const level = useAudioLevel(stream);
-  const elapsed = useElapsed(startedAt);
+  const elapsed = useElapsed(startedAt, clock);
   const videoTrack = stream?.getVideoTracks()[0] ?? null;
   const audioCount = stream?.getAudioTracks().length ?? 0;
   const settings = videoTrack?.getSettings();
@@ -66,7 +70,7 @@ export function VideoStage({
                 Paused
               </p>
               <p className="max-w-sm text-sm leading-6 text-muted-foreground">
-                Everything until you resume is cut from your edit. Press P or Resume below to carry on.
+                Nothing is being recorded. Press P or Resume below to carry on.
               </p>
             </div>
           ) : null}
@@ -121,17 +125,18 @@ export function VideoStage({
   );
 }
 
-function useElapsed(startedAt: number | null): string {
-  const [now, setNow] = useState<number | null>(null);
+function useElapsed(startedAt: number | null, clock: MediaClock | null): string {
+  const [ms, setMs] = useState<number | null>(null);
 
   useEffect(() => {
     if (!startedAt) return;
-    const id = window.setInterval(() => setNow(Date.now()), 100);
+    const tick = () => setMs(clock ? clock.elapsedSec(performance.now()) * 1000 : Date.now() - startedAt);
+    const id = window.setInterval(tick, 100);
     return () => window.clearInterval(id);
-  }, [startedAt]);
+  }, [startedAt, clock]);
 
-  if (!startedAt || now === null || now < startedAt) return "00:00.0";
-  return formatElapsed(now - startedAt);
+  if (!startedAt || ms === null || ms < 0) return "00:00.0";
+  return formatElapsed(ms);
 }
 
 function useAudioLevel(stream: MediaStream | null): number {

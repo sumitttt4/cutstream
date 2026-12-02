@@ -1,4 +1,5 @@
 import { startChunkRecorder, type ChunkRecorder } from "@/lib/capture/chunk-recorder";
+import { MediaClock } from "@/lib/capture/media-clock";
 import { startLiveDetector, type LiveDetector, type LiveSnapshot } from "@/lib/detectors/live-detector";
 import { openSessionWriter, pruneSessions, type SessionWriter } from "@/lib/storage/opfs-store";
 import type { ActiveCapture, DetectorRules, SessionData, SessionManifest } from "@/lib/types";
@@ -12,11 +13,13 @@ export interface RecordingSession {
   readonly persistent: boolean;
   /** Wall-clock epoch ms of media t = 0, to align events from other tabs. */
   readonly mediaEpochMs: number;
+  /** The take's clock with pauses removed: maps wall-clock events onto the media. */
+  readonly clock: MediaClock;
   snapshot: (rules: DetectorRules) => LiveSnapshot;
   markRetake: () => void;
   toggleManual: () => void;
-  /** Pause or resume. Capture keeps one clock; the paused stretch is cut from the edit. */
-  togglePause: () => void;
+  /** Pause or resume recording. Nothing is captured while paused. Returns whether paused. */
+  togglePause: () => boolean;
   /** Stops capture-side work, writes the final manifest, and returns the take. */
   finish: (rules: DetectorRules) => Promise<SessionData>;
   /** Stops everything without finalizing. What is on disk stays recoverable. */
@@ -33,9 +36,10 @@ export async function startRecordingSession(capture: ActiveCapture, rules: Detec
   const writer = await openSessionWriter(id);
 
   const recorder = await startChunkRecorder(capture.stream, writer);
+  const clock = new MediaClock(recorder.startedAt);
   let detector: LiveDetector;
   try {
-    detector = await startLiveDetector(capture.stream, { origin: recorder.startedAt });
+    detector = await startLiveDetector(capture.stream, { clock });
   } catch (error) {
     await recorder.stop().catch(() => undefined);
     throw error;
@@ -76,6 +80,7 @@ export async function startRecordingSession(capture: ActiveCapture, rules: Detec
     id,
     persistent: writer !== null && recorder.persisted(),
     mediaEpochMs: performance.timeOrigin + recorder.startedAt,
+    clock,
     snapshot(currentRules) {
       latestRules = currentRules;
       return detector.snapshot(currentRules);
@@ -85,7 +90,15 @@ export async function startRecordingSession(capture: ActiveCapture, rules: Detec
       detector.toggleManual();
     },
     togglePause: () => {
-      detector.togglePause();
+      if (done) return clock.paused;
+      if (clock.paused) {
+        recorder.resume();
+        clock.resume(performance.now());
+      } else {
+        recorder.pause();
+        clock.pause(performance.now());
+      }
+      return clock.paused;
     },
     async finish(currentRules) {
       latestRules = currentRules;

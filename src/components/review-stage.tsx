@@ -30,7 +30,6 @@ const SKIP_LABEL: Record<CutReason, string> = {
   idle: "Skipped idle",
   retake: "Skipped retake",
   manual: "Skipped cut",
-  paused: "Skipped pause",
 };
 
 /** The review player: raw take, skip-cut pill, and the export overlay. */
