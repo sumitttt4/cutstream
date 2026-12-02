@@ -24,7 +24,7 @@ body {
   gap: 12px;
 }
 header { display: flex; align-items: center; gap: 8px; }
-.mark { width: 12px; height: 12px; border-radius: 4px; background: var(--primary); }
+.mark { width: 22px; height: 22px; flex-shrink: 0; }
 h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -0.02em; }
 .version { margin-left: auto; color: var(--muted); font: 12px Inter, ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 .lead { margin: 0; color: var(--muted); }

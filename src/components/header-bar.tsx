@@ -5,6 +5,7 @@ import { LicenceButton } from "@/components/licence-dialog";
 import type { CaptureSource, StudioPhase } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/tip";
+import { LogoMark } from "@/components/logo";
 
 export function HeaderBar({
   phase,
@@ -45,10 +46,7 @@ export function HeaderBar({
   return (
     <header className="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-hairline px-4 py-3 sm:px-6">
       <div className="mr-auto flex min-w-0 items-center gap-3">
-        <span
-          className="h-3 w-3 shrink-0 rounded-[4px] bg-primary shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]"
-          aria-hidden
-        />
+        <LogoMark size={22} />
         <h1 className="text-[15px] font-bold tracking-[-0.02em]">CutStream</h1>
         <p
           className="inline-flex items-center gap-2 rounded-[8px] border border-control-line bg-surface px-2.5 py-1 font-num text-xs tabular-nums text-muted-foreground"

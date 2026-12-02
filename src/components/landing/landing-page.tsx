@@ -12,6 +12,7 @@ import { PRO_PRICE_LABEL } from "@/lib/licence/client";
 import { faqPage, howTo, organization, softwareApplication, webSite } from "@/lib/seo/structured-data";
 import { LEGAL_LINKS } from "@/components/legal-page";
 import { buttonLinkProps } from "@/components/ui/button";
+import { LogoMark } from "@/components/logo";
 
 /*
  * Landing page. Layout language: a framed 1120px column with hairline rails,
@@ -192,7 +193,7 @@ export function LandingPage() {
 function Logo() {
   return (
     <Link href="/" className="-my-1 flex items-center gap-2.5 py-1" aria-label="CutStream home">
-      <span className="h-3 w-3 rounded-[4px] bg-primary shadow-[inset_0_1px_0_rgba(255,255,255,0.3)]" aria-hidden />
+      <LogoMark size={22} />
       <span className="text-[15px] font-bold tracking-[-0.02em]">CutStream</span>
     </Link>
   );
@@ -282,7 +283,7 @@ function Workbench() {
         </div>
         <Image
           src={reviewShot}
-          alt="The CutStream review screen: a demo recording with Play, Auto-Cut and Raw controls, a colourful multitrack timeline of cuts, and the rules sidebar."
+          alt="The CutStream review screen: the take framed on a dithered ocean background and zoomed in on the typing, with Play, Auto-Cut and Raw controls, a colourful multitrack timeline of cuts, and the export background picker."
           sizes="(min-width: 1120px) 1056px, 100vw"
           placeholder="blur"
           priority
@@ -291,7 +292,7 @@ function Workbench() {
         <figcaption className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-3.5 py-2.5 text-xs text-muted-foreground">
           <span>Real screenshot of the studio after a demo take.</span>
           <span className="font-num tabular-nums">
-            <span className="text-ink">24.0 s</span> recorded, <span className="text-amber">6.8 s</span> kept
+            <span className="text-ink">23.9 s</span> recorded, <span className="text-amber">6.8 s</span> kept
           </span>
         </figcaption>
       </figure>

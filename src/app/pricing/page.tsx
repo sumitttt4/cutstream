@@ -8,6 +8,7 @@ import { JsonLd } from "@/components/json-ld";
 import { PRO_PRICE_LABEL } from "@/lib/licence/client";
 import { faqPage, softwareApplication } from "@/lib/seo/structured-data";
 import { buttonLinkProps } from "@/components/ui/button";
+import { LogoMark } from "@/components/logo";
 
 export const metadata: Metadata = {
   title: "Pricing | CutStream",
@@ -59,7 +60,7 @@ export default function PricingPage() {
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-12">
         <header className="flex items-center justify-between gap-4">
           <Link href="/" className="-my-1 flex items-center gap-3 py-1">
-            <span className="h-3 w-3 rounded-[4px] bg-primary" aria-hidden />
+            <LogoMark size={22} />
             <span className="text-[15px] font-bold tracking-[-0.02em]">CutStream</span>
           </Link>
           <Link href="/studio" {...buttonLinkProps("outline")}>

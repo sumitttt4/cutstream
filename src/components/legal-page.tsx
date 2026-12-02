@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { CONTACT_EMAIL, LEGAL_UPDATED } from "@/lib/site";
+import { LogoMark } from "@/components/logo";
 
 export const LEGAL_LINKS = [
   { label: "Privacy", href: "/privacy" },
@@ -15,7 +16,7 @@ export function LegalPage({ title, intro, children }: { title: string; intro: st
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-10">
         <header className="flex items-center justify-between gap-4">
           <Link href="/" className="-my-1 flex items-center gap-3 py-1">
-            <span className="h-3 w-3 rounded-[4px] bg-primary" aria-hidden />
+            <LogoMark size={22} />
             <span className="text-[15px] font-bold tracking-[-0.02em]">CutStream</span>
           </Link>
           <nav aria-label="Legal" className="flex items-center gap-1 text-sm">
