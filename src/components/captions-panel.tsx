@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { applySpeed } from "@/lib/edit/speed";
 import { ProTag } from "@/components/licence-dialog";
 import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
@@ -54,7 +55,10 @@ export function CaptionsPanel({ onJump }: { onJump: (time: number) => void }) {
   };
 
   const download = (kind: "srt" | "vtt" | "txt") => {
-    const text = kind === "srt" ? toSrt(cues, kept) : kind === "vtt" ? toVtt(cues, kept) : toText(cues, kept);
+    // Files are timed on the exported video's timeline, speed sections included.
+    const timeline = applySpeed(kept, useStudioStore.getState().frameEdits.speeds);
+    const text =
+      kind === "srt" ? toSrt(cues, timeline) : kind === "vtt" ? toVtt(cues, timeline) : toText(cues, timeline);
     downloadBlob(new Blob([text], { type: kind === "vtt" ? "text/vtt" : "text/plain" }), `${baseName}.${kind}`);
   };
 

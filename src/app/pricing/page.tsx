@@ -20,6 +20,7 @@ const FREE = [
   "Record your screen + mic, or try the live demo",
   "Cut by hand while you record: Cut last 5 s, Manual cut",
   "Full review timeline: Cut here, trim, zoom, undo",
+  "Crop, blur areas and speed-up sections",
   "Webcam bubble: circle, rounded or square, in any corner",
   "Unlimited exports at full resolution, no watermark",
   "Vertical, square and 4:5 formats, plus GIF export",

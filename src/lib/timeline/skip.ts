@@ -16,10 +16,7 @@ export function activeCutAt(cuts: readonly CutSpan[], t: number): CutSpan | null
  * Where auto-cut playback should jump from `t`: the end of the active cut at `t`,
  * following chains of touching cuts. Null when `t` is already in kept media.
  */
-export function skipTarget(
-  cuts: readonly CutSpan[],
-  t: number,
-): { to: number; cut: CutSpan } | null {
+export function skipTarget(cuts: readonly CutSpan[], t: number): { to: number; cut: CutSpan } | null {
   const first = activeCutAt(cuts, t);
   if (!first) return null;
   let to = first.end;
@@ -31,12 +28,12 @@ export function skipTarget(
   return { to, cut: first };
 }
 
-/** Raw time -> position on the edited (final) timeline. */
+/** Raw time -> position on the edited (final) timeline. Spans with a speed play faster. */
 export function rawToFinal(kept: readonly KeptSpan[], t: number): number {
   let final = 0;
   for (const span of kept) {
     if (t <= span.start) break;
-    final += Math.min(t, span.end) - span.start;
+    final += (Math.min(t, span.end) - span.start) / (span.speed ?? 1);
     if (t < span.end) break;
   }
   return final;
@@ -46,8 +43,9 @@ export function rawToFinal(kept: readonly KeptSpan[], t: number): number {
 export function finalToRaw(kept: readonly KeptSpan[], f: number): number {
   let remaining = Math.max(0, f);
   for (const span of kept) {
-    const length = span.end - span.start;
-    if (remaining <= length) return span.start + remaining;
+    const speed = span.speed ?? 1;
+    const length = (span.end - span.start) / speed;
+    if (remaining <= length) return span.start + remaining * speed;
     remaining -= length;
   }
   return kept.length ? (kept[kept.length - 1]?.end ?? 0) : 0;

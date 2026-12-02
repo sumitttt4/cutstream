@@ -5,6 +5,7 @@
  */
 
 import { finalToRaw } from "@/lib/timeline/skip";
+import { outputLength } from "@/lib/edit/speed";
 import type { KeptSpan } from "@/lib/types";
 
 export type GifFps = 10 | 15;
@@ -37,7 +38,7 @@ export interface GifPlan {
 }
 
 export function planGifFrames(kept: readonly KeptSpan[], fps: number, maxSeconds = GIF_MAX_SECONDS): GifPlan {
-  const total = kept.reduce((sum, span) => sum + Math.max(0, span.end - span.start), 0);
+  const total = outputLength(kept);
   const durationSec = Math.min(total, maxSeconds);
   const safeFps = Math.max(1, fps);
   const count = durationSec > 0 ? Math.max(1, Math.ceil(durationSec * safeFps - 1e-6)) : 0;

@@ -21,6 +21,7 @@ import type { BackgroundChoice } from "@/lib/backgrounds/types";
 import { bakeShadow, composeFrame, context2d, makeCanvas, paintWallpaper } from "@/lib/backgrounds/wallpaper-canvas";
 import { DEFAULT_EXPORT_LAYOUT, outputSize, type ExportLayout } from "@/lib/export/aspect";
 import { viewAt, type ViewPlan } from "@/lib/export/view-plan";
+import { outputLength } from "@/lib/edit/speed";
 import { framedRect, type FrameStyle, type Rect } from "@/lib/export/frame-layout";
 import {
   blurActive,
@@ -391,7 +392,7 @@ async function exportWithWebCodecs({
 
     try {
       await output.start();
-      const total = kept.reduce((sum, span) => sum + (span.end - span.start), 0);
+      const total = outputLength(kept);
       const videoSink = new VideoSampleSink(videoTrack);
       const audioSink = decodableAudio ? new AudioBufferSink(decodableAudio) : null;
       let cursor = 0;
@@ -416,7 +417,7 @@ async function exportWithWebCodecs({
               })
             : Promise.resolve(),
         ]);
-        cursor += span.end - span.start;
+        cursor += (span.end - span.start) / (span.speed ?? 1);
       }
 
       if (signal.aborted) throw new ExportCancelled();
@@ -495,15 +496,23 @@ async function copyVideo(
   progress: (seconds: number) => void,
 ): Promise<void> {
   const length = span.end - span.start;
+  const speed = span.speed ?? 1;
   const ctx = framer ? context2d(framer.canvas) : null;
+  // Sped-up spans would otherwise pack 2-8x the frames into the output; keep at most 60 fps.
+  let lastOut = -Infinity;
   for await (const sample of sink.samples(span.start, span.end)) {
     try {
       if (signal.aborted) throw new ExportCancelled();
       const local = Math.max(0, sample.timestamp - span.start);
       if (local >= length) continue;
       const until = Math.min(length, sample.timestamp + sample.duration - span.start);
-      const timestamp = offset + local;
-      const duration = Math.max(1 / 240, until - local);
+      const timestamp = offset + local / speed;
+      if (speed !== 1 && timestamp - lastOut < 1 / 60 - 1e-6) {
+        progress(until / speed);
+        continue;
+      }
+      lastOut = timestamp;
+      const duration = Math.max(1 / 240, (until - local) / speed);
       if (framer && ctx) {
         await composeSample(framer, ctx, sample, sample.timestamp, cameraFeed);
         const framed = new VideoSample(framer.canvas, { timestamp, duration });
@@ -517,12 +526,12 @@ async function copyVideo(
         sample.setDuration(duration);
         await source.add(sample);
       }
-      progress(until);
+      progress(until / speed);
     } finally {
       sample.close();
     }
   }
-  progress(length);
+  progress(length / speed);
 }
 
 /**
@@ -538,6 +547,16 @@ async function copyAudio(
   signal: AbortSignal,
   progress: (seconds: number) => void,
 ): Promise<void> {
+  const speed = span.speed ?? 1;
+  if (speed !== 1) {
+    // Sped-up stretches are silent (no chipmunk audio); keep the track in sync.
+    const length = Math.round(((span.end - span.start) / speed) * sampleRate);
+    if (channels > 0 && length > 0) {
+      await source.add(new AudioBuffer({ length, numberOfChannels: channels, sampleRate }));
+    }
+    progress((span.end - span.start) / speed);
+    return;
+  }
   const expected = Math.round((span.end - span.start) * sampleRate);
   let written = 0;
   for await (const { buffer, timestamp } of sink.buffers(span.start, span.end)) {
@@ -660,7 +679,9 @@ async function exportWithMediaRecorder({
 
   const audio = new AudioContext();
   const destination = audio.createMediaStreamDestination();
-  audio.createMediaElementSource(video).connect(destination);
+  // A gain node mutes sped-up spans (they play faster, silently, like the WebCodecs path).
+  const gain = audio.createGain();
+  audio.createMediaElementSource(video).connect(gain).connect(destination);
   const stream = new MediaStream([
     ...canvas.captureStream(30).getVideoTracks(),
     ...destination.stream.getAudioTracks(),
@@ -681,14 +702,17 @@ async function exportWithMediaRecorder({
     requestAnimationFrame(draw);
   };
 
-  const total = kept.reduce((sum, span) => sum + (span.end - span.start), 0);
+  const total = outputLength(kept);
   let done = 0;
   try {
     await audio.resume();
     draw();
     for (const [index, span] of kept.entries()) {
+      const speed = span.speed ?? 1;
       video.currentTime = span.start;
       await waitFor(video, "seeked", signal);
+      video.playbackRate = speed;
+      gain.gain.value = speed === 1 ? 1 : 0;
       paint();
       if (index === 0) recorder.start(1000);
       else recorder.resume();
@@ -696,7 +720,7 @@ async function exportWithMediaRecorder({
       await new Promise<void>((resolve, reject) => {
         const tick = () => {
           if (signal.aborted) return reject(new ExportCancelled());
-          onProgress(Math.min(0.99, (done + Math.max(0, video.currentTime - span.start)) / total));
+          onProgress(Math.min(0.99, (done + Math.max(0, video.currentTime - span.start) / speed) / total));
           if (video.currentTime >= span.end || video.ended) return resolve();
           requestAnimationFrame(tick);
         };
@@ -704,7 +728,7 @@ async function exportWithMediaRecorder({
       });
       video.pause();
       recorder.pause();
-      done += span.end - span.start;
+      done += (span.end - span.start) / speed;
     }
     const stopped = new Promise((resolve) => recorder.addEventListener("stop", resolve, { once: true }));
     recorder.stop();

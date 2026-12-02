@@ -5,6 +5,7 @@ import { FileExportIcon, Film02Icon, Gif01Icon } from "@hugeicons/core-free-icon
 import { buildEdl, copyEdl, downloadBlob, downloadEdl, edlFileName } from "@/lib/export/edl-exporter";
 import { ExportCancelled, exportTrimmed, type ExportRequest } from "@/lib/export/video-exporter";
 import { exportGif } from "@/lib/export/gif-exporter";
+import { applySpeed } from "@/lib/edit/speed";
 import { GIF_FPS, GIF_MAX_SECONDS, GIF_WIDTHS, type GifFps, type GifWidth } from "@/lib/export/gif-plan";
 import { formatElapsed } from "@/lib/format-elapsed";
 import { useLicenceStore } from "@/store/use-licence-store";
@@ -56,7 +57,8 @@ export function ExportPanel({ onBeforeExport }: { onBeforeExport: () => void }) 
     try {
       const request: ExportRequest = {
         media: review.media,
-        kept: cutList.kept,
+        // The export timeline: kept media, with speed sections applied.
+        kept: applySpeed(cutList.kept, useStudioStore.getState().frameEdits.speeds),
         signal: controller.signal,
         // Exports are unlimited and full resolution on every plan; backgrounds are Pro.
         frame: (() => {

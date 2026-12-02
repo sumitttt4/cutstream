@@ -16,6 +16,7 @@ import { viewAt, viewPlanRenders, type ViewPlan } from "@/lib/export/view-plan";
 import { FULL_VIEW, type NormRect } from "@/lib/export/aspect";
 import { blurActive, croppedSize, isFullFrame, regionToOutput, type BlurRegion } from "@/lib/edit/regions";
 import { RegionEditor } from "@/components/region-editor";
+import { speedAt, type SpeedSection } from "@/lib/edit/speed";
 import { generatedArtDataUrl, shaderSceneDataUrl } from "@/lib/backgrounds/shader-render";
 import { NO_BACKGROUND, type BackgroundChoice } from "@/lib/backgrounds/types";
 import { useFrameStore } from "@/store/use-frame-store";
@@ -96,6 +97,7 @@ export function ReviewStage({
   useViewPreview(videoRef, overlayRef, viewPlan, zooming ? cameraPlan : null);
   useCaptionPreview(videoRef, captionRef, captionsShowing && !editing ? captionCues : null, captionSettings);
   useBlurPreview(videoRef, blurLayerRef, viewPlan, shownBlurs);
+  useSpeedPreview(videoRef, mode === "auto" ? frameEdits.speeds : NO_SECTIONS);
 
   return (
     <div
@@ -312,6 +314,33 @@ function useViewPreview(
       video.style.transform = "";
     };
   }, [videoRef, overlayRef, plan, pointer]);
+}
+
+const NO_SECTIONS: SpeedSection[] = [];
+
+/** Plays speed sections fast and muted, as the export will (edited preview only). */
+function useSpeedPreview(videoRef: Ref<HTMLVideoElement | null>, sections: SpeedSection[]) {
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    let raf = 0;
+    let applied = 1;
+    const frame = () => {
+      const speed = speedAt(sections, video.currentTime);
+      if (speed !== applied) {
+        applied = speed;
+        video.playbackRate = speed;
+        video.muted = speed !== 1;
+      }
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(raf);
+      video.playbackRate = 1;
+      video.muted = false;
+    };
+  }, [videoRef, sections]);
 }
 
 /**

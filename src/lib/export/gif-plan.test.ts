@@ -31,6 +31,13 @@ describe("planGifFrames", () => {
     expect(plan.frames.at(-1)!.raw).toBeLessThan(3.05);
   });
 
+  it("follows speed sections: fewer frames, sampled further apart", () => {
+    const plan = planGifFrames([{ start: 0, end: 4, speed: 2 }], 10);
+    expect(plan.durationSec).toBeCloseTo(2);
+    expect(plan.frames).toHaveLength(20);
+    expect(plan.frames[1]!.raw - plan.frames[0]!.raw).toBeCloseTo(0.2);
+  });
+
   it("returns nothing for an empty edit", () => {
     expect(planGifFrames([], 15).frames).toEqual([]);
   });

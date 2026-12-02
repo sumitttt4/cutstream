@@ -7,6 +7,7 @@
 
 import type { NormRect } from "@/lib/export/aspect";
 import type { Rect } from "@/lib/export/frame-layout";
+import type { SpeedSection } from "@/lib/edit/speed";
 
 export interface BlurRegion {
   id: string;
@@ -20,9 +21,11 @@ export interface FrameEdits {
   /** Null = the whole screen. */
   crop: NormRect | null;
   blurs: BlurRegion[];
+  /** Stretches that play faster in the export (see speed.ts). */
+  speeds: SpeedSection[];
 }
 
-export const DEFAULT_FRAME_EDITS: FrameEdits = { crop: null, blurs: [] };
+export const DEFAULT_FRAME_EDITS: FrameEdits = { crop: null, blurs: [], speeds: [] };
 
 /** Smallest crop or blur side, as a fraction of the frame. */
 export const MIN_REGION = 0.04;

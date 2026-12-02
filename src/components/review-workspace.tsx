@@ -7,6 +7,7 @@ import { CaptionsPanel } from "@/components/captions-panel";
 import { CutListPanel } from "@/components/cut-list-panel";
 import { ExportPanel } from "@/components/export-panel";
 import { FrameEditsPanel } from "@/components/frame-edits-panel";
+import { SpeedPanel } from "@/components/speed-panel";
 import { ReviewStage } from "@/components/review-stage";
 import { RulesSidebar } from "@/components/rules-sidebar";
 import { TimelinePanel } from "@/components/timeline-panel";
@@ -175,6 +176,9 @@ export function ReviewWorkspace() {
         </div>
         <div className="px-4 py-5 sm:px-6">
           <FrameEditsPanel />
+        </div>
+        <div className="px-4 py-5 sm:px-6">
+          <SpeedPanel onJump={seek} />
         </div>
         <div className="px-4 py-5 sm:px-6">
           <CaptionsPanel onJump={seek} />

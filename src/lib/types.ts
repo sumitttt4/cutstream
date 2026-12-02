@@ -60,6 +60,8 @@ export interface CutTrim {
 export interface KeptSpan {
   start: number;
   end: number;
+  /** Playback speed in the output (speed sections); absent = 1. */
+  speed?: number;
 }
 
 export interface SessionManifest {
