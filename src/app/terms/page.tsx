@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { LegalPage, LegalSection } from "@/components/legal-page";
-import { REFUND_DAYS } from "@/lib/site";
+import { LICENSE_NAME, SOURCE_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Terms | CutStream",
-  description: "The terms for using CutStream and buying a Pro licence.",
+  description: "The terms for using CutStream, a free and open-source screen recorder.",
   alternates: { canonical: "/terms" },
 };
 
@@ -13,7 +12,7 @@ export default function TermsPage() {
   return (
     <LegalPage
       title="Terms"
-      intro="The short version: use CutStream for anything legal, your recordings are yours, and Pro is a one-time licence."
+      intro="The short version: CutStream is free and open source, use it for anything legal, and your recordings are yours."
     >
       <LegalSection title="Using CutStream">
         <p>
@@ -30,41 +29,33 @@ export default function TermsPage() {
         </p>
       </LegalSection>
 
-      <LegalSection title="Pro licence">
+      <LegalSection title="Free and open source">
         <p>
-          The free version includes recording, manual editing and unlimited exports. Pro is a one-time licence, not a
-          subscription: it unlocks automatic cutting and the other Pro features for one person, in up to 3 browsers at a
-          time, for as long as CutStream is offered, including future updates to the web app. Don&apos;t share or resell
-          your key.
-        </p>
-        <p>
-          Purchases are processed by Polar, our merchant of record, whose terms also apply at checkout. See the{" "}
-          <Link className="text-ink underline decoration-white/30 underline-offset-4" href="/refunds">
-            refund policy
-          </Link>{" "}
-          for the {REFUND_DAYS}-day guarantee.
+          CutStream is free, with every feature included and no paid tier. Its source code is published under the{" "}
+          {LICENSE_NAME} licence at{" "}
+          <a className="text-ink underline decoration-white/30 underline-offset-4" href={SOURCE_URL}>
+            {SOURCE_URL.replace(/^https?:\/\//, "")}
+          </a>
+          , which lets you use, change and share it. Donations are welcome and never unlock anything.
         </p>
       </LegalSection>
 
       <LegalSection title="Fair use">
-        <p>
-          Don&apos;t try to get around licence checks, resell access, or interfere with the service. We may suspend
-          access that breaks these terms, and will refund unused Pro purchases if we do so without cause.
-        </p>
+        <p>Don&apos;t interfere with the hosted service or use it to harm others.</p>
       </LegalSection>
 
       <LegalSection title="No warranty">
         <p>
           CutStream is provided as is. We work hard to make recording reliable, but we can&apos;t guarantee that every
-          take or export will succeed in every browser. To the extent the law allows, our liability is limited to the
-          amount you paid us.
+          take or export will succeed in every browser. To the extent the law allows, we are not liable for any loss
+          arising from its use, as the {LICENSE_NAME} licence also states.
         </p>
       </LegalSection>
 
       <LegalSection title="Changes">
         <p>
-          We may update these terms. If a change materially affects Pro buyers, we&apos;ll say so on this page before it
-          takes effect. Continuing to use CutStream after that means you accept the new terms.
+          We may update these terms on this page. Continuing to use CutStream after a change means you accept the new
+          terms.
         </p>
       </LegalSection>
     </LegalPage>

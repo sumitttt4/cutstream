@@ -2,7 +2,6 @@
 
 import { useRef, useState } from "react";
 import { applySpeed } from "@/lib/edit/speed";
-import { ProTag } from "@/components/licence-dialog";
 import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
 import { useCaptions } from "@/components/use-captions";
@@ -10,7 +9,6 @@ import { CAPTION_STYLES, toSrt, toText, toVtt, type CaptionPosition } from "@/li
 import { transcribeTake, type TranscribeProgress } from "@/lib/captions/transcriber";
 import { downloadBlob } from "@/lib/export/edl-exporter";
 import { formatElapsed } from "@/lib/format-elapsed";
-import { useLicenceStore } from "@/store/use-licence-store";
 import { useStudioStore } from "@/store/use-studio-store";
 
 /**
@@ -26,8 +24,7 @@ export function CaptionsPanel({ onJump }: { onJump: (time: number) => void }) {
   const kept = useStudioStore((state) => state.cutList?.kept ?? []);
   const busy = useStudioStore((state) => state.exportState.status === "running");
   const setError = useStudioStore((state) => state.setError);
-  const openLicence = useLicenceStore((state) => state.openDialog);
-  const { cues, allowed } = useCaptions();
+  const { cues } = useCaptions();
   const [progress, setProgress] = useState<TranscribeProgress | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -36,7 +33,6 @@ export function CaptionsPanel({ onJump }: { onJump: (time: number) => void }) {
   const baseName = `cutstream-${review.manifest.id}`;
 
   const transcribe = async () => {
-    if (!allowed) return openLicence(true, "Captions are part of Pro.");
     const controller = new AbortController();
     abortRef.current = controller;
     try {
@@ -67,7 +63,6 @@ export function CaptionsPanel({ onJump }: { onJump: (time: number) => void }) {
       <div className="flex h-8 items-center justify-between gap-2">
         <h2 id="captions-title" className="flex items-center gap-2 text-sm font-semibold tracking-[-0.01em]">
           Captions
-          {allowed ? null : <ProTag />}
         </h2>
         {transcript && !working ? (
           <button
@@ -113,7 +108,7 @@ export function CaptionsPanel({ onJump }: { onJump: (time: number) => void }) {
           )}
         </div>
       ) : (
-        <div className={`flex flex-col gap-4 ${allowed ? "" : "pointer-events-none opacity-45"}`} inert={!allowed}>
+        <div className="flex flex-col gap-4">
           <div className="grid grid-cols-2 gap-2">
             <Button
               size="lg"

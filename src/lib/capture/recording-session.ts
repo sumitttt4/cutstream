@@ -12,7 +12,7 @@ export interface RecordingSession {
   readonly persistent: boolean;
   /** Wall-clock epoch ms of media t = 0, to align events from other tabs. */
   readonly mediaEpochMs: number;
-  snapshot: (rules: DetectorRules, autoCut?: boolean) => LiveSnapshot;
+  snapshot: (rules: DetectorRules) => LiveSnapshot;
   markRetake: () => void;
   toggleManual: () => void;
   /** Pause or resume. Capture keeps one clock; the paused stretch is cut from the edit. */
@@ -76,9 +76,9 @@ export async function startRecordingSession(capture: ActiveCapture, rules: Detec
     id,
     persistent: writer !== null && recorder.persisted(),
     mediaEpochMs: performance.timeOrigin + recorder.startedAt,
-    snapshot(currentRules, autoCut = true) {
+    snapshot(currentRules) {
       latestRules = currentRules;
-      return detector.snapshot(currentRules, [], autoCut);
+      return detector.snapshot(currentRules);
     },
     markRetake: () => detector.markRetake(),
     toggleManual: () => {

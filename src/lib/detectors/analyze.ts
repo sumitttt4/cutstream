@@ -17,9 +17,8 @@ export interface EditState {
   /** User edge trims by cut id, applied after detection + merge. */
   trims?: Record<string, CutTrim>;
   /**
-   * Whether silence and idle detection may cut (Pro, or the demo). False keeps
-   * only the user's own cuts; the saved rules are untouched, so unlocking later
-   * brings the automatic cuts straight back.
+   * Whether silence and idle detection may cut. False keeps only the user's own
+   * cuts; the saved rules are untouched. Defaults to true.
    */
   autoCut?: boolean;
 }

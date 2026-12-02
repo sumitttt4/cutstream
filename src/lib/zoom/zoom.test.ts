@@ -99,18 +99,18 @@ describe("cursor path", () => {
 });
 
 describe("camera plan", () => {
-  it("is null without pointer data, and empty when not allowed", async () => {
+  it("is null without pointer data, and renders when zoom is on", async () => {
     const { buildCameraPlan, planRenders, normalisedView } = await import("@/lib/zoom/camera-plan");
-    expect(buildCameraPlan(undefined, 10, DEFAULT_ZOOM, true)).toBeNull();
+    expect(buildCameraPlan(undefined, 10, DEFAULT_ZOOM)).toBeNull();
     const pointer = buildPointerTrack([{ at: 2000, x: 0.9, y: 0.1, kind: POINTER_KIND.down }], 0, 10, {
       width: 1280,
       height: 720,
     })!;
-    const locked = buildCameraPlan(pointer, 10, DEFAULT_ZOOM, false)!;
-    expect(locked.segments).toHaveLength(1);
-    expect(planRenders(locked)).toBe(false);
-    const open = buildCameraPlan(pointer, 10, DEFAULT_ZOOM, true)!;
-    expect(planRenders(open)).toBe(true);
+    const plan = buildCameraPlan(pointer, 10, DEFAULT_ZOOM)!;
+    expect(plan.segments).toHaveLength(1);
+    expect(planRenders(plan)).toBe(true);
+    const off = buildCameraPlan(pointer, 10, { ...DEFAULT_ZOOM, enabled: false, cursor: false, keystrokes: false })!;
+    expect(planRenders(off)).toBe(false);
     expect(normalisedView({ scale: 2, cx: 0.9, cy: 0.1 })).toEqual({ x: 0.5, y: 0, w: 0.5, h: 0.5 });
   });
 });

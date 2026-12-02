@@ -1,6 +1,6 @@
 /**
  * Everything needed to render auto-zoom for one take, derived from its
- * manifest, the user's zoom settings and whether the feature is allowed.
+ * manifest and the user's zoom settings.
  * Used by the review preview and the exporter, so both agree.
  */
 
@@ -32,17 +32,16 @@ export function buildCameraPlan(
   pointer: PointerTrack | undefined,
   durationSec: number,
   settings: ZoomSettings,
-  allowed: boolean,
 ): CameraPlan | null {
   const samples = decodeSamples(pointer);
-  const presses = allowed && settings.keystrokes !== false ? decodeShortcuts(pointer) : [];
+  const presses = settings.keystrokes !== false ? decodeShortcuts(pointer) : [];
   if (samples.length === 0 && presses.length === 0) return null;
   const segments = samples.length ? planZooms(samples, durationSec) : [];
   return {
     segments,
-    active: allowed ? activeSegments(segments, settings) : [],
+    active: activeSegments(segments, settings),
     scale: clampScale(settings.scale),
-    cursor: allowed && settings.cursor && samples.length ? buildCursorPath(samples, durationSec) : null,
+    cursor: settings.cursor && samples.length ? buildCursorPath(samples, durationSec) : null,
     shortcuts: presses.length ? presses : null,
   };
 }

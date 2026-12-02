@@ -3,11 +3,9 @@
 import { DEFAULT_FRAME_EDITS, type FrameEdits } from "@/lib/edit/regions";
 import { create } from "zustand";
 import { analyzeSession, type EditState } from "@/lib/detectors/analyze";
-import { autoCutAllowed } from "@/lib/licence/plan";
 import { DEFAULT_ZOOM, type ZoomSettings } from "@/lib/zoom/zoom-planner";
 import { DEFAULT_CAPTIONS, type CaptionSettings, type Transcript } from "@/lib/captions/captions";
 import { DEFAULT_CAMERA_LAYOUT, type CameraLayout } from "@/lib/camera/bubble";
-import { useLicenceStore } from "@/store/use-licence-store";
 import type { CutList } from "@/lib/detectors/cut-merger";
 import type { LiveSnapshot } from "@/lib/detectors/live-detector";
 import type { EdgeRef } from "@/lib/timeline/edges";
@@ -121,7 +119,7 @@ interface StudioState {
   setSelectedEdge: (edge: EdgeRef | null) => void;
   flashSkip: (reason: CutReason, seconds: number) => void;
   setExportState: (patch: Partial<ExportState>) => void;
-  /** Re-runs the analysis with the current edits (e.g. after the licence changes). */
+  /** Re-runs the analysis with the current edits. */
   refreshCutList: () => void;
   /** Auto-zoom choices for the open take (saved with it). */
   zoom: ZoomSettings;
@@ -166,7 +164,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
         hasAudio: review.manifest.hasAudio,
         rawDurationSec: review.manifest.rawDurationSec,
       },
-      { ...edit, autoCut: autoCutAllowed(useLicenceStore.getState().plan, review.manifest.source) },
+      edit,
     );
   };
 
@@ -387,11 +385,6 @@ export const useStudioStore = create<StudioState>((set, get) => {
         };
       }),
   };
-});
-
-// Unlocking (or losing) Pro re-cuts the open take: auto cuts appear or go.
-useLicenceStore.subscribe((state, previous) => {
-  if (state.plan !== previous.plan) useStudioStore.getState().refreshCutList();
 });
 
 function pushHistory(past: EditState[], entry: EditState): EditState[] {

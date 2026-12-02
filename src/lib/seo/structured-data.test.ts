@@ -1,23 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { faqPage, howTo, jsonLdString, parsePrice, softwareApplication } from "@/lib/seo/structured-data";
-
-describe("parsePrice", () => {
-  it("reads simple price labels and never guesses", () => {
-    expect(parsePrice("$69")).toEqual({ price: "69", currency: "USD" });
-    expect(parsePrice("€49.50")).toEqual({ price: "49.50", currency: "EUR" });
-    expect(parsePrice("One-time")).toBeNull();
-  });
-});
+import { faqPage, howTo, jsonLdString, softwareApplication } from "@/lib/seo/structured-data";
 
 describe("softwareApplication", () => {
-  it("lists a free offer and the Pro offer when the price is known", () => {
-    const data = softwareApplication("$69", "https://x.test") as { offers: Array<{ price: string }> };
-    expect(data.offers.map((offer) => offer.price)).toEqual(["0", "69"]);
-  });
-
-  it("omits the Pro offer without a real price", () => {
-    const data = softwareApplication("One-time", "https://x.test") as { offers: unknown[] };
-    expect(data.offers).toHaveLength(1);
+  it("is free, open source and links the code", () => {
+    const data = softwareApplication("https://x.test") as {
+      offers: { price: string };
+      isAccessibleForFree: boolean;
+      codeRepository: string;
+    };
+    expect(data.offers.price).toBe("0");
+    expect(data.isAccessibleForFree).toBe(true);
+    expect(data.codeRepository).toMatch(/^https:\/\//);
   });
 });
 

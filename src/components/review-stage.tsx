@@ -21,7 +21,6 @@ import { speedAt, type SpeedSection } from "@/lib/edit/speed";
 import { generatedArtDataUrl, shaderSceneDataUrl } from "@/lib/backgrounds/shader-render";
 import { NO_BACKGROUND, type BackgroundChoice } from "@/lib/backgrounds/types";
 import { useFrameStore } from "@/store/use-frame-store";
-import { useLicenceStore } from "@/store/use-licence-store";
 import { useStudioStore } from "@/store/use-studio-store";
 import type { CutReason } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -209,8 +208,7 @@ export function ReviewStage({
  */
 function useStageGeometry(raw: { width: number; height: number } | null, crop: NormRect | null, editing: boolean) {
   const storedBackground = useFrameStore((state) => state.background);
-  const pro = useLicenceStore((state) => state.plan === "pro");
-  const background = pro && !editing ? storedBackground : NO_BACKGROUND;
+  const background = editing ? NO_BACKGROUND : storedBackground;
   const style = useFrameStore((state) => state.style);
   const storedLayout = useFrameStore((state) => state.layout);
   const layout = editing ? { aspect: "source" as const, fit: storedLayout.fit } : storedLayout;

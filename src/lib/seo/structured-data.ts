@@ -4,7 +4,7 @@
  * matches what people see.
  */
 
-import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/site";
+import { LICENSE_NAME, SITE_DESCRIPTION, SITE_NAME, SITE_URL, SOURCE_URL } from "@/lib/site";
 
 export interface QA {
   q: string;
@@ -13,16 +13,7 @@ export interface QA {
 
 type JsonLd = Record<string, unknown>;
 
-/** "$69" → { price: "69", currency: "USD" }; anything else → null (price omitted, never guessed). */
-export function parsePrice(label: string): { price: string; currency: string } | null {
-  const match = /^\s*(\$|€|£)\s*(\d+(?:\.\d{1,2})?)\s*$/.exec(label);
-  if (!match) return null;
-  const currency = match[1] === "€" ? "EUR" : match[1] === "£" ? "GBP" : "USD";
-  return { price: match[2], currency };
-}
-
-export function softwareApplication(proPriceLabel: string, url = SITE_URL): JsonLd {
-  const pro = parsePrice(proPriceLabel);
+export function softwareApplication(url = SITE_URL): JsonLd {
   return {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
@@ -33,33 +24,23 @@ export function softwareApplication(proPriceLabel: string, url = SITE_URL): Json
     applicationSubCategory: "Screen recorder and video editor",
     operatingSystem: "Any (web browser; best in Chrome and Edge)",
     browserRequirements: "Requires a Chromium browser with WebCodecs for fast export",
+    isAccessibleForFree: true,
+    license: `https://opensource.org/licenses/${LICENSE_NAME}`,
+    codeRepository: SOURCE_URL,
     featureList: [
-      "Screen and microphone recording in the browser",
-      "Live silence and idle-screen cutting while you record (Pro)",
-      "Manual cuts during recording: Cut last 5 s, Manual cut",
+      "Screen, microphone and webcam recording in the browser",
+      "Live silence and idle-screen cutting while you record",
+      "Manual cuts and pause while recording: Cut last 5 s, Manual cut, Pause",
       "Review timeline with trim, zoom, undo and redo",
-      "Unlimited MP4 export with WebCodecs, no watermark",
+      "Unlimited MP4, WebM and GIF export with WebCodecs, no watermark",
+      "Vertical, square and 4:5 formats, crop, blur areas and speed-up sections",
       "Edit decision list (EDL) export",
-      "Dithered export backgrounds (Pro)",
-      "On-device captions with SRT and VTT export (Pro)",
-      "Auto-zoom on clicks and typing with a smooth cursor, via the Chrome extension (Pro)",
+      "Dithered and shader export backgrounds",
+      "On-device captions with SRT and VTT export",
+      "Auto-zoom on clicks and typing with a smooth cursor and shortcut overlays, via the Chrome extension",
       "Recordings never leave the browser",
     ],
-    offers: [
-      { "@type": "Offer", name: "Free", price: "0", priceCurrency: pro?.currency ?? "USD", url: `${url}/studio` },
-      ...(pro
-        ? [
-            {
-              "@type": "Offer",
-              name: "Pro licence (one-time)",
-              price: pro.price,
-              priceCurrency: pro.currency,
-              url: `${url}/pricing`,
-              description: "One-time payment, no subscription. Unlocks auto-cut and premium features.",
-            },
-          ]
-        : []),
-    ],
+    offers: { "@type": "Offer", price: "0", priceCurrency: "USD", url: `${url}/studio` },
     publisher: { "@type": "Organization", name: SITE_NAME, url },
   };
 }

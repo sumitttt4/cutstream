@@ -32,8 +32,7 @@ export interface LiveDetector {
   toggleManual: () => boolean;
   /** P: pause (open a "paused" cut) or resume (close it). Returns whether paused. */
   togglePause: () => boolean;
-  /** `autoCut` false keeps only retake/manual cuts (free plan). */
-  snapshot: (rules: DetectorRules, disabledCutIds?: string[], autoCut?: boolean) => LiveSnapshot;
+  snapshot: (rules: DetectorRules, disabledCutIds?: string[]) => LiveSnapshot;
   /** Copies of both envelopes, for persistence. */
   envelopes: () => { audio: Float32Array; motion: Float32Array };
   /** Closed retake/manual spans so far. */
@@ -120,7 +119,7 @@ export async function startLiveDetector(stream: MediaStream, options: LiveDetect
       pausedAt = null;
       return false;
     },
-    snapshot(rules, disabledCutIds = [], autoCut = true) {
+    snapshot(rules, disabledCutIds = []) {
       const now = elapsedSec();
       const open: DetectedSpan[] = [];
       if (manualOpenAt !== null && now > manualOpenAt) open.push({ start: manualOpenAt, end: now, reason: "manual" });
@@ -133,7 +132,7 @@ export async function startLiveDetector(stream: MediaStream, options: LiveDetect
           hasAudio,
           rawDurationSec: now,
         },
-        { rules, manualCuts: [...edits, ...open], disabledCutIds, autoCut },
+        { rules, manualCuts: [...edits, ...open], disabledCutIds },
       );
       return {
         elapsedSec: now,

@@ -8,7 +8,6 @@ import { exportGif } from "@/lib/export/gif-exporter";
 import { applySpeed } from "@/lib/edit/speed";
 import { GIF_FPS, GIF_MAX_SECONDS, GIF_WIDTHS, type GifFps, type GifWidth } from "@/lib/export/gif-plan";
 import { formatElapsed } from "@/lib/format-elapsed";
-import { useLicenceStore } from "@/store/use-licence-store";
 import { useCameraPlan } from "@/components/use-camera-plan";
 import { useCaptions } from "@/components/use-captions";
 import { useFrameStore } from "@/store/use-frame-store";
@@ -60,11 +59,9 @@ export function ExportPanel({ onBeforeExport }: { onBeforeExport: () => void }) 
         // The export timeline: kept media, with speed sections applied.
         kept: applySpeed(cutList.kept, useStudioStore.getState().frameEdits.speeds),
         signal: controller.signal,
-        // Exports are unlimited and full resolution on every plan; backgrounds are Pro.
         frame: (() => {
           const { background, style } = useFrameStore.getState();
-          const pro = useLicenceStore.getState().plan === "pro";
-          return pro && background.kind !== "none" ? { background, style } : null;
+          return background.kind !== "none" ? { background, style } : null;
         })(),
         camera: cameraPlan,
         layout: useFrameStore.getState().layout,

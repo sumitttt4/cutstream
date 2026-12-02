@@ -3,7 +3,7 @@
 import { MonitorPlay, Square, Video, VideoOff, X } from "lucide-react";
 import { useEffect } from "react";
 import { useCameraStore } from "@/store/use-camera-store";
-import { LicenceButton } from "@/components/licence-dialog";
+import { SupportLink } from "@/components/support-link";
 import type { CaptureSource, StudioPhase } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/tip";
@@ -90,7 +90,7 @@ export function HeaderBar({
             </Button>
           </Tip>
         ) : null}
-        <LicenceButton />
+        <SupportLink className="max-sm:hidden" />
       </div>
     </header>
   );

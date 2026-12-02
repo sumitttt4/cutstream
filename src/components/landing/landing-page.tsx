@@ -8,7 +8,7 @@ import rulesShot from "@/assets/landing/rules.jpg";
 import timelineShot from "@/assets/landing/timeline.jpg";
 import { JsonLd } from "@/components/json-ld";
 import { WaveformShader } from "@/components/landing/waveform-shader";
-import { PRO_PRICE_LABEL } from "@/lib/licence/client";
+import { LICENSE_NAME, SOURCE_URL, SPONSOR_URL } from "@/lib/site";
 import { faqPage, howTo, organization, softwareApplication, webSite } from "@/lib/seo/structured-data";
 import { LEGAL_LINKS } from "@/components/legal-page";
 import { buttonLinkProps } from "@/components/ui/button";
@@ -54,7 +54,7 @@ const FEATURES: Feature[] = [
       ["Esc", "stop"],
     ],
     image: recordingShot,
-    alt: "CutStream while recording: the demo screen above the live cut bar, with Cut last 5 s and Manual cut buttons, raw, final and saved times, and a strip of silence, idle and manual cuts.",
+    alt: "CutStream while recording: the demo screen above the live cut bar, with Pause, Cut last 5 s and Manual cut buttons, raw, final and saved times, and a strip of silence, idle and manual cuts.",
     fit: "bottom",
   },
   {
@@ -92,7 +92,7 @@ const FEATURES: Feature[] = [
       ["Raw", "untouched take"],
     ],
     image: exportShot,
-    alt: "The export panel after rendering: duration, file size, WebCodecs, a Download MP4 button and EDL buttons.",
+    alt: "The export panel after rendering: the Export trimmed video button, GIF settings, duration, file size, WebCodecs, a Download MP4 button and EDL buttons.",
     fit: "contain",
   },
 ];
@@ -102,7 +102,7 @@ const STEPS = [
     icon: Video,
     index: "Step 1",
     title: "Hit record and just talk.",
-    body: "Share a screen or window. X drops a fumbled take, M marks a cut; with Pro, silence and frozen screens are cut as you go.",
+    body: "Share a screen or window. Silence and frozen screens are cut as you go; X drops a fumbled take, M marks a cut, P pauses.",
   },
   {
     icon: Scissors,
@@ -135,16 +135,16 @@ export const LANDING_FAQ = [
     a: "It's built and tested for Chromium browsers (Chrome, Edge, Brave, Arc), which have the WebCodecs and file-system APIs it uses. Other browsers fall back to slower real-time export where they can.",
   },
   {
-    q: "What do I get for free?",
-    a: "Recording, manual cuts while you record (Cut last 5 s, Manual cut), the full review timeline, and unlimited exports at full resolution. No account, no watermark.",
+    q: "Is it really free?",
+    a: "Yes, all of it: auto-cut, captions, backgrounds, auto-zoom, every format and unlimited full-resolution exports. No account, no watermark, no paid tier. If it saves you time, you can chip in for a coffee, but that never unlocks anything.",
   },
   {
-    q: "Is Pro a subscription?",
-    a: "No. Pro is a one-time licence: auto-cut for silence and idle screens, auto threshold and export backgrounds. Activate it with your licence key; there is nothing to cancel.",
+    q: "Is it open source?",
+    a: `Yes. CutStream is ${LICENSE_NAME}-licensed and the code is on GitHub, so you can read it, change it or host your own copy.`,
   },
   {
     q: "Does it zoom in on clicks, like Screen Studio?",
-    a: "Yes, for Chrome tabs. Install the free CutStream extension, record a tab, and Pro zooms in on your clicks and typing with a smooth cursor. Every zoom can be removed in review. Whole-screen recordings can't see the pointer, so they don't zoom.",
+    a: "Yes, for Chrome tabs. Install the free CutStream extension, record a tab, and the take zooms in on your clicks and typing with a smooth cursor and your keyboard shortcuts. Every zoom can be removed in review. Whole-screen recordings can't see the pointer, so they don't zoom.",
   },
   {
     q: "What happens if my tab crashes mid-take?",
@@ -162,7 +162,7 @@ export function LandingPage() {
     <div className="min-h-dvh overflow-x-clip bg-canvas text-ink">
       <JsonLd
         data={[
-          softwareApplication(PRO_PRICE_LABEL),
+          softwareApplication(),
           organization(),
           webSite(),
           howTo("How to record a screen video that is already edited with CutStream", STEPS),
@@ -211,9 +211,9 @@ function Nav() {
           <a className="studio-link px-2 py-2.5" href="#how">
             How it works
           </a>
-          <Link className="studio-link px-2 py-2.5" href="/pricing">
-            Pricing
-          </Link>
+          <a className="studio-link px-2 py-2.5" href={SOURCE_URL} target="_blank" rel="noopener">
+            GitHub
+          </a>
           <a className="studio-link px-2 py-2.5" href="#faq">
             FAQ
           </a>
@@ -258,7 +258,7 @@ function Hero() {
           Try the live demo
         </Link>
         <p className="text-sm text-muted-foreground">
-          Free to record, cut by hand and export, with no account. Auto-cut comes with a one-time Pro licence.
+          Free and open source, every feature included. No account, no watermark.
         </p>
       </div>
     </section>
@@ -505,10 +505,10 @@ function Faq() {
           Questions before you hit record.
         </h2>
         <p className="mt-5 max-w-sm text-pretty leading-7 text-muted-foreground">
-          About privacy, browsers, and what Free and Pro include.{" "}
-          <Link href="/pricing" className="text-ink underline decoration-white/30 underline-offset-4">
-            Compare plans
-          </Link>
+          About privacy, browsers, and what&apos;s included.{" "}
+          <a href={SOURCE_URL} className="text-ink underline decoration-white/30 underline-offset-4">
+            Read the source
+          </a>
           .
         </p>
       </div>
@@ -551,9 +551,14 @@ function ClosingCta() {
         <Link href="/studio" className="studio-button h-11 bg-white px-5 text-black">
           Open the studio
         </Link>
-        <Link href="/pricing" className="studio-button h-11 border-white/25 bg-white/5 px-5 text-white">
-          Free vs Pro
-        </Link>
+        <a
+          href={SPONSOR_URL || SOURCE_URL}
+          target="_blank"
+          rel="noopener"
+          className="studio-button h-11 border-white/25 bg-white/5 px-5 text-white"
+        >
+          {SPONSOR_URL ? "Buy me a coffee" : "Star it on GitHub"}
+        </a>
       </div>
     </section>
   );
@@ -566,14 +571,15 @@ function Footer() {
         <div className="flex flex-col gap-3">
           <Logo />
           <p className="max-w-xs text-sm leading-6 text-muted-foreground">
-            The screen recorder that cuts dead air while you record.
+            The free, open-source screen recorder that cuts dead air while you record.
           </p>
         </div>
         <FooterColumn
           title="Product"
           links={[
             { label: "Studio", href: "/studio" },
-            { label: "Pricing", href: "/pricing" },
+            { label: "Source code", href: SOURCE_URL },
+            ...(SPONSOR_URL ? [{ label: "Buy me a coffee", href: SPONSOR_URL }] : []),
           ]}
         />
         <FooterColumn
@@ -597,8 +603,13 @@ function FooterColumn({ title, links }: { title: string; links: Array<{ label: s
     <div className="flex flex-col gap-3">
       <p className="landing-label">{title}</p>
       {links.map((link) =>
-        link.href.startsWith("#") ? (
-          <a key={link.label} href={link.href} className="studio-link -my-1 py-1 text-sm">
+        link.href.startsWith("#") || link.href.startsWith("http") ? (
+          <a
+            key={link.label}
+            href={link.href}
+            className="studio-link -my-1 py-1 text-sm"
+            {...(link.href.startsWith("http") ? { target: "_blank", rel: "noopener" } : {})}
+          >
             {link.label}
           </a>
         ) : (
