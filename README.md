@@ -24,32 +24,22 @@ npm test
 npm run build
 ```
 
-## Plans: Free + Lifetime Pro
+## Plans: Free + Pro licence
 
-Recording, review and editing are always free and need no account. Exports are metered:
+There are no accounts. Everything runs in the browser.
 
-- **Free:** 3 trimmed-video exports per account, at up to 720p. EDL and raw-take downloads stay free.
-- **Pro · Lifetime:** one payment (via [Polar](https://polar.sh), merchant of record) for unlimited exports at full resolution.
+- **Free:** recording, manual editing (Cut here, Cut last 5 s, Manual cut, trims, undo) and unlimited exports at full resolution, with no watermark. EDL and raw-take downloads included.
+- **Pro:** a one-time licence key (sold through [Polar](https://polar.sh), merchant of record) that unlocks auto-cut for silence and idle screens, the auto threshold and export backgrounds. The scripted live demo always shows auto-cut.
 
-The quota is enforced on the server (Better Auth sessions + Postgres), so it can't be reset from the browser. Rendering still happens locally.
+Keys are activated and rechecked through the app's `/api/licence/*` routes, which call Polar with your server-side token. A browser keeps Pro for 14 days offline between checks; refunds revoke the key in Polar, and the next check returns that browser to Free.
 
-Billing is off unless `NEXT_PUBLIC_BILLING_ENABLED=true`; without it the app runs as a free, account-less tool (handy for local development).
+### Licence setup
 
-### SaaS setup
+1. In Polar (start in the sandbox, `POLAR_SERVER=sandbox`), create a one-time product "CutStream Pro" with a **License key** benefit. Set its activation limit to 3.
+2. Create a checkout link for it with success URL `<NEXT_PUBLIC_SITE_URL>/upgrade/success` and set `NEXT_PUBLIC_POLAR_CHECKOUT_URL`. Set `NEXT_PUBLIC_POLAR_PORTAL_URL` to your customer portal.
+3. Create an organization access token with `license_keys:read` and `license_keys:write`, and set `POLAR_ACCESS_TOKEN` and `POLAR_ORGANIZATION_ID`. Optionally set `POLAR_LICENCE_BENEFIT_ID` so only that benefit's keys count.
+4. Set `NEXT_PUBLIC_PRO_PRICE_LABEL` (e.g. `$69`; the actual charge comes from Polar).
 
-1. **Database:** create a Postgres database on [Neon](https://neon.tech) and set `DATABASE_URL`, then create the tables:
+Without these, the app still works fully on the free plan and the Pro dialog says purchases open soon.
 
-   ```bash
-   npm run db:migrate
-   ```
-
-2. **Auth:** set `BETTER_AUTH_SECRET` (any long random string) and `BETTER_AUTH_URL` (the public app URL). Create OAuth apps with these callback URLs:
-   - Google: `<BETTER_AUTH_URL>/api/auth/callback/google` → `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`
-   - GitHub: `<BETTER_AUTH_URL>/api/auth/callback/github` → `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`
-3. **Polar** (start in the sandbox, `POLAR_SERVER=sandbox`):
-   - Create a one-time product "CutStream Pro — Lifetime" and set `POLAR_PRO_PRODUCT_ID`.
-   - Create an organization access token → `POLAR_ACCESS_TOKEN`.
-   - Add a webhook to `<BETTER_AUTH_URL>/api/auth/polar/webhooks` for `order.paid` and `order.refunded` → `POLAR_WEBHOOK_SECRET`.
-4. Set `NEXT_PUBLIC_BILLING_ENABLED=true` and `NEXT_PUBLIC_PRO_PRICE_LABEL` (e.g. `$69`; the actual charge comes from Polar).
-
-All variables are listed in [`.env.example`](.env.example). After changing the schema in `src/lib/server/db/schema.ts`, run `npm run db:generate` to create a migration.
+All variables are listed in [`.env.example`](.env.example).

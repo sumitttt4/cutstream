@@ -22,8 +22,8 @@ export default function RefundsPage() {
       </LegalSection>
       <LegalSection title="What happens to Pro">
         <p>
-          When the refund is issued, your account returns to the free plan. Videos you already exported are yours to
-          keep.
+          When the refund is issued, the licence key is revoked and CutStream returns to the free plan in every browser.
+          Videos you already exported are yours to keep.
         </p>
       </LegalSection>
       <LegalSection title={`After the first ${REFUND_DAYS} days`}>

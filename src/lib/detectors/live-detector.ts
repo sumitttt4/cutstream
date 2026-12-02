@@ -28,7 +28,8 @@ export interface LiveDetector {
   markRetake: () => void;
   /** M: open a manual cut, or close the open one. Returns whether a cut is now open. */
   toggleManual: () => boolean;
-  snapshot: (rules: DetectorRules, disabledCutIds?: string[]) => LiveSnapshot;
+  /** `autoCut` false keeps only retake/manual cuts (free plan). */
+  snapshot: (rules: DetectorRules, disabledCutIds?: string[], autoCut?: boolean) => LiveSnapshot;
   /** Copies of both envelopes, for persistence. */
   envelopes: () => { audio: Float32Array; motion: Float32Array };
   /** Closed retake/manual spans so far. */
@@ -107,7 +108,7 @@ export async function startLiveDetector(
       manualOpenAt = null;
       return false;
     },
-    snapshot(rules, disabledCutIds = []) {
+    snapshot(rules, disabledCutIds = [], autoCut = true) {
       const now = elapsedSec();
       const open: DetectedSpan[] =
         manualOpenAt !== null && now > manualOpenAt
@@ -121,7 +122,7 @@ export async function startLiveDetector(
           hasAudio,
           rawDurationSec: now,
         },
-        { rules, manualCuts: [...edits, ...open], disabledCutIds },
+        { rules, manualCuts: [...edits, ...open], disabledCutIds, autoCut },
       );
       return {
         elapsedSec: now,

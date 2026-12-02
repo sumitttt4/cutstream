@@ -1,7 +1,7 @@
 "use client";
 
 import { MonitorPlay, Square, X } from "lucide-react";
-import { AccountMenu } from "@/components/account-menu";
+import { LicenceButton } from "@/components/licence-dialog";
 import type { CaptureSource, StudioPhase } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/tip";
@@ -89,7 +89,7 @@ export function HeaderBar({
             </Button>
           </Tip>
         ) : null}
-        <AccountMenu />
+        <LicenceButton />
       </div>
     </header>
   );

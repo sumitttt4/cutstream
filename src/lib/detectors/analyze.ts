@@ -16,6 +16,12 @@ export interface EditState {
   disabledCutIds: string[];
   /** User edge trims by cut id, applied after detection + merge. */
   trims?: Record<string, CutTrim>;
+  /**
+   * Whether silence and idle detection may cut (Pro, or the demo). False keeps
+   * only the user's own cuts; the saved rules are untouched, so unlocking later
+   * brings the automatic cuts straight back.
+   */
+  autoCut?: boolean;
 }
 
 /**
@@ -23,10 +29,13 @@ export interface EditState {
  * Re-running it is how sliders "re-cut" without touching media.
  */
 export function analyzeSession(input: AnalysisInput, edit: EditState): CutList {
-  const detected = detectSilence(input.audioEnvelope, input.motionEnvelope, edit.rules, {
-    hopSec: input.hopSec,
-    hasAudio: input.hasAudio,
-  });
+  const detected =
+    edit.autoCut === false
+      ? []
+      : detectSilence(input.audioEnvelope, input.motionEnvelope, edit.rules, {
+          hopSec: input.hopSec,
+          hasAudio: input.hasAudio,
+        });
   const merged = mergeCuts([...detected, ...edit.manualCuts], input.rawDurationSec, edit.disabledCutIds);
   return applyTrims(merged, edit.trims);
 }

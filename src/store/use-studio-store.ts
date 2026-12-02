@@ -2,6 +2,8 @@
 
 import { create } from "zustand";
 import { analyzeSession, type EditState } from "@/lib/detectors/analyze";
+import { autoCutAllowed } from "@/lib/licence/plan";
+import { useLicenceStore } from "@/store/use-licence-store";
 import type { CutList } from "@/lib/detectors/cut-merger";
 import type { LiveSnapshot } from "@/lib/detectors/live-detector";
 import type { EdgeRef } from "@/lib/timeline/edges";
@@ -111,6 +113,8 @@ interface StudioState {
   setSelectedEdge: (edge: EdgeRef | null) => void;
   flashSkip: (reason: CutReason, seconds: number) => void;
   setExportState: (patch: Partial<ExportState>) => void;
+  /** Re-runs the analysis with the current edits (e.g. after the licence changes). */
+  refreshCutList: () => void;
 }
 
 export const useStudioStore = create<StudioState>((set, get) => {
@@ -135,7 +139,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
         hasAudio: review.manifest.hasAudio,
         rawDurationSec: review.manifest.rawDurationSec,
       },
-      edit,
+      { ...edit, autoCut: autoCutAllowed(useLicenceStore.getState().plan, review.manifest.source) },
     );
   };
 
@@ -208,6 +212,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
       }),
     setError: (error) => set({ error }),
     setNotice: (notice) => set({ notice }),
+    refreshCutList: () => set({ cutList: recompute(editState()) }),
     setLive: (live) => set({ live }),
 
     openReview: (data, recovered) => {
@@ -332,15 +337,15 @@ export const useStudioStore = create<StudioState>((set, get) => {
         }
         return {
           exportState: next,
-          phase:
-            next.status === "running"
-              ? "exporting"
-              : state.phase === "exporting"
-                ? "review"
-                : state.phase,
+          phase: next.status === "running" ? "exporting" : state.phase === "exporting" ? "review" : state.phase,
         };
       }),
   };
+});
+
+// Unlocking (or losing) Pro re-cuts the open take: auto cuts appear or go.
+useLicenceStore.subscribe((state, previous) => {
+  if (state.plan !== previous.plan) useStudioStore.getState().refreshCutList();
 });
 
 function pushHistory(past: EditState[], entry: EditState): EditState[] {
@@ -351,10 +356,7 @@ function pushHistory(past: EditState[], entry: EditState): EditState[] {
 
 function sameEdit(a: EditState, b: EditState): boolean {
   return (
-    a.rules === b.rules &&
-    a.manualCuts === b.manualCuts &&
-    a.disabledCutIds === b.disabledCutIds &&
-    a.trims === b.trims
+    a.rules === b.rules && a.manualCuts === b.manualCuts && a.disabledCutIds === b.disabledCutIds && a.trims === b.trims
   );
 }
 
