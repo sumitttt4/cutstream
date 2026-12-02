@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import type { SceneKind } from "@/lib/backgrounds/scenes";
+import type { ShaderSceneKind } from "@/lib/backgrounds/shader-scenes";
 import { NO_BACKGROUND, type BackgroundChoice } from "@/lib/backgrounds/types";
 import { DEFAULT_FRAME, type FrameStyle } from "@/lib/export/frame-layout";
 
@@ -13,6 +14,11 @@ interface FrameState {
   upload: Extract<BackgroundChoice, { kind: "upload" }> | null;
   setBackground: (background: BackgroundChoice) => void;
   pickScene: (scene: SceneKind) => void;
+  pickShader: (shader: ShaderSceneKind) => void;
+  /** Makes a new random generated image and selects it. */
+  generate: () => void;
+  /** Recently generated seeds, newest first, so a favourite can be picked again. */
+  generated: number[];
   shuffle: () => void;
   setUpload: (dataUrl: string, name: string) => void;
   setStyle: (style: Partial<FrameStyle>) => void;
@@ -43,7 +49,7 @@ const safeStorage: StateStorage = {
   },
 };
 
-const randomSeed = () => 1 + Math.floor(Math.random() * 9999);
+const randomSeed = () => 1 + Math.floor(Math.random() * 2_000_000_000);
 
 /** Export framing (background, padding, corners, shadow); remembered in this browser. */
 export const useFrameStore = create<FrameState>()(
@@ -57,9 +63,20 @@ export const useFrameStore = create<FrameState>()(
         const current = get().background;
         set({ background: { kind: "scene", scene, seed: current.kind === "scene" ? current.seed : randomSeed() } });
       },
+      pickShader: (shader) => {
+        const current = get().background;
+        set({ background: { kind: "shader", shader, seed: current.kind === "shader" ? current.seed : randomSeed() } });
+      },
+      generated: [],
+      generate: () => {
+        const seed = randomSeed();
+        set({ background: { kind: "generated", seed }, generated: [seed, ...get().generated].slice(0, 7) });
+      },
       shuffle: () => {
         const current = get().background;
-        if (current.kind === "scene") set({ background: { ...current, seed: randomSeed() } });
+        if (current.kind === "generated") get().generate();
+        else if (current.kind === "scene" || current.kind === "shader")
+          set({ background: { ...current, seed: randomSeed() } });
       },
       setUpload: (dataUrl, name) => {
         const upload = { kind: "upload" as const, dataUrl, name };
