@@ -6,6 +6,7 @@ import { CameraPanel } from "@/components/camera-panel";
 import { CaptionsPanel } from "@/components/captions-panel";
 import { CutListPanel } from "@/components/cut-list-panel";
 import { ExportPanel } from "@/components/export-panel";
+import { FrameEditsPanel } from "@/components/frame-edits-panel";
 import { ReviewStage } from "@/components/review-stage";
 import { RulesSidebar } from "@/components/rules-sidebar";
 import { TimelinePanel } from "@/components/timeline-panel";
@@ -54,7 +55,8 @@ export function ReviewWorkspace() {
         state.zoom === previous.zoom &&
         state.transcript === previous.transcript &&
         state.captions === previous.captions &&
-        state.cameraLayout === previous.cameraLayout
+        state.cameraLayout === previous.cameraLayout &&
+        state.frameEdits === previous.frameEdits
       ) {
         return;
       }
@@ -73,6 +75,7 @@ export function ReviewWorkspace() {
           transcript: current.transcript ?? undefined,
           captions: current.captions,
           cameraLayout: current.cameraLayout,
+          frameEdits: current.frameEdits,
         }).catch(() => undefined);
       }, SAVE_DEBOUNCE_MS);
     });
@@ -169,6 +172,9 @@ export function ReviewWorkspace() {
       <aside className="flex min-w-0 flex-col divide-y divide-hairline border-t border-hairline bg-surface/40 lg:overflow-y-auto lg:border-l lg:border-t-0">
         <div className="px-4 py-5 sm:px-6">
           <ExportPanel onBeforeExport={() => engineRef.current?.pause()} />
+        </div>
+        <div className="px-4 py-5 sm:px-6">
+          <FrameEditsPanel />
         </div>
         <div className="px-4 py-5 sm:px-6">
           <CaptionsPanel onJump={seek} />

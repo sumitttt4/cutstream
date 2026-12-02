@@ -66,6 +66,7 @@ export function ExportPanel({ onBeforeExport }: { onBeforeExport: () => void }) 
         })(),
         camera: cameraPlan,
         layout: useFrameStore.getState().layout,
+        edits: useStudioStore.getState().frameEdits,
         webcam:
           review.camera && review.manifest.camera
             ? {

@@ -10,6 +10,7 @@ import { GIFEncoder, applyPalette, quantize } from "gifenc";
 import { CameraFeed } from "@/lib/camera/camera-feed";
 import { context2d } from "@/lib/backgrounds/wallpaper-canvas";
 import { DEFAULT_EXPORT_LAYOUT, outputSize } from "@/lib/export/aspect";
+import { croppedSize } from "@/lib/edit/regions";
 import { gifSize, planGifFrames, type GifSettings } from "@/lib/export/gif-plan";
 import { ExportCancelled, composeSample, prepareFramer, type ExportRequest } from "@/lib/export/video-exporter";
 
@@ -33,6 +34,7 @@ export async function exportGif(
     captions = null,
     webcam = null,
     layout = DEFAULT_EXPORT_LAYOUT,
+    edits = null,
   }: ExportRequest,
   settings: GifSettings,
 ): Promise<ExportedGif> {
@@ -45,9 +47,10 @@ export async function exportGif(
     if (!track || !(await track.canDecode())) throw new Error("Cannot decode the recorded video.");
     const sourceWidth = await track.getCodedWidth();
     const sourceHeight = await track.getCodedHeight();
-    const shaped = outputSize(sourceWidth, sourceHeight, layout.aspect, null);
+    const cropped = croppedSize(sourceWidth, sourceHeight, edits?.crop ?? null);
+    const shaped = outputSize(cropped.width, cropped.height, layout.aspect, null);
     const { width, height } = gifSize(shaped.width, shaped.height, settings.width);
-    const framer = await prepareFramer(
+    const framer = await prepareFramer({
       frame,
       width,
       height,
@@ -57,8 +60,9 @@ export async function exportGif(
       captions,
       webcam,
       layout,
-      true,
-    );
+      edits,
+      always: true,
+    });
     if (!framer) throw new Error("Could not prepare the GIF canvas.");
     if (framer.bubble) {
       cameraFeed = new CameraFeed(framer.bubble.media);

@@ -13,6 +13,9 @@ import { framedRect } from "@/lib/export/frame-layout";
 import { drawPointerOverlay, planRenders, type CameraPlan } from "@/lib/zoom/camera-plan";
 import { aspectRatio } from "@/lib/export/aspect";
 import { viewAt, viewPlanRenders, type ViewPlan } from "@/lib/export/view-plan";
+import { FULL_VIEW, type NormRect } from "@/lib/export/aspect";
+import { blurActive, croppedSize, isFullFrame, regionToOutput, type BlurRegion } from "@/lib/edit/regions";
+import { RegionEditor } from "@/components/region-editor";
 import { generatedArtDataUrl, shaderSceneDataUrl } from "@/lib/backgrounds/shader-render";
 import { NO_BACKGROUND, type BackgroundChoice } from "@/lib/backgrounds/types";
 import { useFrameStore } from "@/store/use-frame-store";
@@ -53,14 +56,30 @@ export function ReviewStage({
   }, [skipFlash]);
 
   const exporting = exportState.status === "running";
-  const geometry = useStageGeometry(source);
+  const frameEdits = useStudioStore((state) => state.frameEdits);
+  const setFrameEdits = useStudioStore((state) => state.setFrameEdits);
+  const regionEdit = useStudioStore((state) => state.regionEdit);
+  // While a crop or blur is being placed, the player shows the whole raw frame, unframed.
+  const editing = regionEdit !== null;
+  const crop = editing || isFullFrame(frameEdits.crop) ? null : frameEdits.crop;
+  const geometry = useStageGeometry(source, crop, editing);
   const { plan: cameraPlan } = useCameraPlan();
-  const zooming = planRenders(cameraPlan);
+  const zooming = planRenders(cameraPlan) && !editing;
   const viewPlan = useMemo<ViewPlan | null>(() => {
     if (!geometry) return null;
-    const plan: ViewPlan = { camera: zooming ? cameraPlan : null, fill: geometry.fill };
+    const plan: ViewPlan = { camera: zooming ? cameraPlan : null, fill: geometry.fill, crop };
     return viewPlanRenders(plan) ? plan : null;
-  }, [geometry, zooming, cameraPlan]);
+  }, [geometry, zooming, cameraPlan, crop]);
+  const editingBlurId = regionEdit?.kind === "blur" ? regionEdit.id : null;
+  const shownBlurs = useMemo(
+    () => frameEdits.blurs.filter((region) => region.id !== editingBlurId),
+    [frameEdits.blurs, editingBlurId],
+  );
+  const blurLayerRef = useRef<HTMLDivElement>(null);
+  const editedRegion =
+    regionEdit?.kind === "crop"
+      ? (frameEdits.crop ?? FULL_VIEW)
+      : (frameEdits.blurs.find((region) => region.id === editingBlurId)?.rect ?? null);
   const { cues: captionCues, showing: captionsShowing } = useCaptions();
   const captionSettings = useStudioStore((state) => state.captions);
   const captionRef = useRef<HTMLCanvasElement>(null);
@@ -68,14 +87,15 @@ export function ReviewStage({
   const cameraLayout = useStudioStore((state) => state.cameraLayout);
   const cameraRef = useRef<HTMLVideoElement>(null);
   const cameraInfo = review?.manifest.camera;
-  const showCamera = Boolean(review?.cameraUrl && cameraInfo && cameraLayout.enabled);
+  const showCamera = Boolean(review?.cameraUrl && cameraInfo && cameraLayout.enabled) && !editing;
   const overlayRef = useRef<HTMLCanvasElement>(null);
   // Where the recording sits in the stage, by the same geometry the exporter uses.
   const box: CSSProperties | undefined = geometry?.box;
   useCameraSync(videoRef, cameraRef, showCamera ? (cameraInfo?.offsetSec ?? 0) : null);
   const bubble = showCamera && geometry ? bubbleStyle(geometry.shape, cameraLayout) : null;
   useViewPreview(videoRef, overlayRef, viewPlan, zooming ? cameraPlan : null);
-  useCaptionPreview(videoRef, captionRef, captionsShowing ? captionCues : null, captionSettings);
+  useCaptionPreview(videoRef, captionRef, captionsShowing && !editing ? captionCues : null, captionSettings);
+  useBlurPreview(videoRef, blurLayerRef, viewPlan, shownBlurs);
 
   return (
     <div
@@ -116,7 +136,31 @@ export function ReviewStage({
             style={bubble}
           />
         ) : null}
-        {captionsShowing ? (
+        {shownBlurs.length > 0 ? (
+          <div ref={blurLayerRef} aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+            {shownBlurs.map((region) => (
+              <div
+                key={region.id}
+                className="absolute hidden [-webkit-backdrop-filter:blur(14px)] [backdrop-filter:blur(14px)]"
+              />
+            ))}
+          </div>
+        ) : null}
+        {editing && editedRegion ? (
+          <RegionEditor
+            kind={regionEdit.kind}
+            label={regionEdit.kind === "crop" ? "Crop area" : "Blur area"}
+            rect={editedRegion}
+            onChange={(rect) => {
+              if (regionEdit.kind === "crop") setFrameEdits({ crop: rect });
+              else
+                setFrameEdits({
+                  blurs: frameEdits.blurs.map((region) => (region.id === editingBlurId ? { ...region, rect } : region)),
+                });
+            }}
+          />
+        ) : null}
+        {captionsShowing && !editing ? (
           <canvas ref={captionRef} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" />
         ) : null}
       </div>
@@ -153,16 +197,19 @@ export function ReviewStage({
  * chosen shape), the wallpaper behind it, and the box the recording fills,
  * inset and rounded exactly as the exporter will. Null until the video size is known.
  */
-function useStageGeometry(source: { width: number; height: number } | null) {
+function useStageGeometry(raw: { width: number; height: number } | null, crop: NormRect | null, editing: boolean) {
   const storedBackground = useFrameStore((state) => state.background);
   const pro = useLicenceStore((state) => state.plan === "pro");
-  const background = pro ? storedBackground : NO_BACKGROUND;
+  const background = pro && !editing ? storedBackground : NO_BACKGROUND;
   const style = useFrameStore((state) => state.style);
-  const layout = useFrameStore((state) => state.layout);
+  const storedLayout = useFrameStore((state) => state.layout);
+  const layout = editing ? { aspect: "source" as const, fit: storedLayout.fit } : storedLayout;
   const image = useWallpaperPreview(background);
 
   return useMemo(() => {
-    if (!source) return null;
+    if (!raw) return null;
+    // The recording's shape is the crop's; zoom and fill maths stay in full-frame terms.
+    const source = croppedSize(raw.width, raw.height, crop);
     const stage = { width: 1600, height: 900 };
     const ratio = aspectRatio(layout.aspect, source.width, source.height);
     const reshaped = Math.abs(ratio - source.width / source.height) > 0.01;
@@ -209,9 +256,9 @@ function useStageGeometry(source: { width: number; height: number } | null) {
       outline,
       reshaped,
       shape: { width: shape.width, height: shape.height },
-      fill: fillShape ? { ratio, sourceWidth: source.width, sourceHeight: source.height } : null,
+      fill: fillShape ? { ratio, sourceWidth: raw.width, sourceHeight: raw.height } : null,
     };
-  }, [source, layout.aspect, layout.fit, image, style.padding, style.radius, style.shadow, background.kind]);
+  }, [raw, crop, layout.aspect, layout.fit, image, style.padding, style.radius, style.shadow, background.kind]);
 }
 
 /**
@@ -265,6 +312,48 @@ function useViewPreview(
       video.style.transform = "";
     };
   }, [videoRef, overlayRef, plan, pointer]);
+}
+
+/**
+ * Places the blurred areas over the player each frame: mapped through the
+ * current view (crop, zoom, fill) and shown only while they're active.
+ */
+function useBlurPreview(
+  videoRef: Ref<HTMLVideoElement | null>,
+  layerRef: Ref<HTMLDivElement | null>,
+  plan: ViewPlan | null,
+  blurs: BlurRegion[],
+) {
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || blurs.length === 0) return;
+    let raf = 0;
+    const unit = { x: 0, y: 0, width: 100, height: 100 };
+    const frame = () => {
+      const layer = layerRef.current;
+      if (layer) {
+        const t = video.currentTime;
+        const view = plan ? viewAt(plan, t) : FULL_VIEW;
+        blurs.forEach((region, index) => {
+          const element = layer.children[index] as HTMLElement | undefined;
+          if (!element) return;
+          const area = blurActive(region, t) ? regionToOutput(region.rect, view, unit) : null;
+          if (!area) {
+            element.style.display = "none";
+            return;
+          }
+          element.style.display = "block";
+          element.style.left = `${area.x}%`;
+          element.style.top = `${area.y}%`;
+          element.style.width = `${area.width}%`;
+          element.style.height = `${area.height}%`;
+        });
+      }
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [videoRef, layerRef, plan, blurs]);
 }
 
 /** Draws the current caption over the player each frame, with the export's own renderer. */

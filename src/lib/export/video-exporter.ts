@@ -22,6 +22,14 @@ import { bakeShadow, composeFrame, context2d, makeCanvas, paintWallpaper } from 
 import { DEFAULT_EXPORT_LAYOUT, outputSize, type ExportLayout } from "@/lib/export/aspect";
 import { viewAt, type ViewPlan } from "@/lib/export/view-plan";
 import { framedRect, type FrameStyle, type Rect } from "@/lib/export/frame-layout";
+import {
+  blurActive,
+  croppedSize,
+  isFullFrame,
+  regionToOutput,
+  type BlurRegion,
+  type FrameEdits,
+} from "@/lib/edit/regions";
 import type { KeptSpan } from "@/lib/types";
 import { drawPointerOverlay, planRenders, type CameraPlan } from "@/lib/zoom/camera-plan";
 import { cueAt, type CaptionCue, type CaptionPosition, type CaptionStyle } from "@/lib/captions/captions";
@@ -46,6 +54,8 @@ export interface ExportRequest {
   webcam?: CameraOverlay | null;
   /** Output shape and how the recording fills it. Absent = the source's shape. */
   layout?: ExportLayout;
+  /** Crop and blurred areas. Absent = the whole frame, nothing blurred. */
+  edits?: FrameEdits | null;
 }
 
 export interface CameraOverlay {
@@ -114,6 +124,10 @@ export interface Framer {
   bubble: { layout: CameraLayout; offsetSec: number; media: Blob } | null;
   sourceWidth: number;
   sourceHeight: number;
+  /** Areas to blur (raw-timed, source-normalised). */
+  blurs: BlurRegion[];
+  /** Small canvas the blur passes through. */
+  scratch: OffscreenCanvas | HTMLCanvasElement | null;
 }
 
 const FULL_FRAME_STYLE: FrameStyle = { padding: 0, radius: 0, shadow: false };
@@ -137,6 +151,13 @@ function drawCameraFrame(
     view.w * framer.sourceWidth,
     view.h * framer.sourceHeight,
   );
+  if (framer.scratch) {
+    for (const region of framer.blurs) {
+      if (!blurActive(region, t)) continue;
+      const area = regionToOutput(region.rect, view, rect);
+      if (area) blurArea(ctx, framer.scratch, area);
+    }
+  }
   if (framer.camera) drawPointerOverlay(ctx, framer.camera, t, view, rect);
   bubbleDraw?.(ctx, rect);
   if (framer.captions) {
@@ -172,31 +193,51 @@ export async function composeSample(
   );
 }
 
-export async function prepareFramer(
-  frame: ExportRequest["frame"],
-  width: number,
-  height: number,
-  sourceWidth: number,
-  sourceHeight: number,
-  cameraPlan: CameraPlan | null = null,
-  captionPlan: BurnedCaptions | null = null,
-  cameraOverlay: CameraOverlay | null = null,
-  layout: ExportLayout = DEFAULT_EXPORT_LAYOUT,
+export interface FramerOptions {
+  frame?: ExportRequest["frame"];
+  width: number;
+  height: number;
+  sourceWidth: number;
+  sourceHeight: number;
+  camera?: CameraPlan | null;
+  captions?: BurnedCaptions | null;
+  webcam?: CameraOverlay | null;
+  layout?: ExportLayout;
+  edits?: FrameEdits | null;
+  /** Always return a framer (GIF), even when frames could be copied untouched. */
+  always?: boolean;
+}
+
+export async function prepareFramer({
+  frame = null,
+  width,
+  height,
+  sourceWidth,
+  sourceHeight,
+  camera: cameraPlan = null,
+  captions: captionPlan = null,
+  webcam: cameraOverlay = null,
+  layout = DEFAULT_EXPORT_LAYOUT,
+  edits = null,
   always = false,
-): Promise<Framer | null> {
+}: FramerOptions): Promise<Framer | null> {
+  const crop = edits?.crop && !isFullFrame(edits.crop) ? edits.crop : null;
+  const blurs = edits?.blurs ?? [];
+  const shaped = croppedSize(sourceWidth, sourceHeight, crop);
   const outputRatio = width / height;
-  const reshaped = Math.abs(outputRatio - sourceWidth / Math.max(1, sourceHeight)) > 0.01;
+  const reshaped = Math.abs(outputRatio - shaped.width / Math.max(1, shaped.height)) > 0.01;
   const fill = reshaped && layout.fit === "fill";
   const bubble = cameraOverlay && cameraOverlay.layout.enabled ? cameraOverlay : null;
   const camera = planRenders(cameraPlan) ? cameraPlan : null;
   const captions = captionPlan && captionPlan.cues.length > 0 ? captionPlan : null;
   const wallpaper =
     frame && frame.background.kind !== "none" ? await paintWallpaper(frame.background, width, height) : null;
-  if (!always && !wallpaper && !camera && !captions && !bubble && !reshaped) return null;
+  const plain = !wallpaper && !camera && !captions && !bubble && !reshaped && !crop && blurs.length === 0;
+  if (!always && plain) return null;
   const style = wallpaper && frame ? frame.style : FULL_FRAME_STYLE;
-  // Fill: the recording takes the output's shape. Fit: its own shape, letterboxed.
-  const shapeWidth = fill ? width : sourceWidth;
-  const shapeHeight = fill ? height : sourceHeight;
+  // Fill: the recording takes the output's shape. Fit: its own (cropped) shape, letterboxed.
+  const shapeWidth = fill ? width : shaped.width;
+  const shapeHeight = fill ? height : shaped.height;
   const rect = framedRect(width, height, shapeWidth, shapeHeight, wallpaper ? style.padding : 0);
   if (wallpaper) bakeShadow(wallpaper, rect, style);
   return {
@@ -205,13 +246,39 @@ export async function prepareFramer(
     rect,
     style,
     camera,
-    view: { camera, fill: fill ? { ratio: outputRatio, sourceWidth, sourceHeight } : null },
+    view: { camera, fill: fill ? { ratio: outputRatio, sourceWidth, sourceHeight } : null, crop },
     captions,
     captionFont: captionFontFamily(),
     bubble: bubble ? { layout: bubble.layout, offsetSec: bubble.offsetSec, media: bubble.media } : null,
     sourceWidth,
     sourceHeight,
+    blurs,
+    scratch: blurs.length > 0 ? makeCanvas(64, 64) : null,
   };
+}
+
+/**
+ * Blurs an output area in place: shrink it into a small canvas, then stretch it
+ * back with smoothing. Strong enough that text underneath can't be read, and
+ * works in every browser (no canvas filter support needed).
+ */
+function blurArea(ctx: Ctx2D, scratch: OffscreenCanvas | HTMLCanvasElement, area: Rect): void {
+  const small = context2d(scratch);
+  const w = Math.max(2, Math.round(area.width / 14));
+  const h = Math.max(2, Math.round(area.height / 14));
+  if (scratch.width < w || scratch.height < h) {
+    scratch.width = Math.max(scratch.width, w);
+    scratch.height = Math.max(scratch.height, h);
+  }
+  small.imageSmoothingEnabled = true;
+  small.imageSmoothingQuality = "low";
+  small.clearRect(0, 0, w, h);
+  small.drawImage(ctx.canvas, area.x, area.y, area.width, area.height, 0, 0, w, h);
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(scratch, 0, 0, w, h, area.x, area.y, area.width, area.height);
+  ctx.restore();
 }
 
 export interface ExportedVideo {
@@ -260,6 +327,7 @@ async function exportWithWebCodecs({
   captions = null,
   webcam = null,
   layout = DEFAULT_EXPORT_LAYOUT,
+  edits = null,
 }: ExportRequest): Promise<ExportedVideo> {
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(media) });
   try {
@@ -269,18 +337,20 @@ async function exportWithWebCodecs({
     const decodableAudio = audioTrack && (await audioTrack.canDecode()) ? audioTrack : null;
 
     const source = { width: await videoTrack.getCodedWidth(), height: await videoTrack.getCodedHeight() };
-    const { width, height } = outputSize(source.width, source.height, layout.aspect, maxHeight);
-    const framer = await prepareFramer(
+    const shaped = croppedSize(source.width, source.height, edits?.crop ?? null);
+    const { width, height } = outputSize(shaped.width, shaped.height, layout.aspect, maxHeight);
+    const framer = await prepareFramer({
       frame,
       width,
       height,
-      source.width,
-      source.height,
+      sourceWidth: source.width,
+      sourceHeight: source.height,
       camera,
       captions,
       webcam,
       layout,
-    );
+      edits,
+    });
     // Webcam frames come from their own decoder, stepped along with the screen frames.
     let cameraFeed: CameraFeed | null = null;
     if (framer?.bubble) {
@@ -513,6 +583,7 @@ async function exportWithMediaRecorder({
   captions = null,
   webcam = null,
   layout = DEFAULT_EXPORT_LAYOUT,
+  edits = null,
 }: ExportRequest): Promise<ExportedVideo> {
   if (typeof MediaRecorder === "undefined") throw new Error("This browser cannot export video.");
   const url = URL.createObjectURL(media);
@@ -523,22 +594,24 @@ async function exportWithMediaRecorder({
   await waitFor(video, "loadeddata", signal);
 
   const canvas = document.createElement("canvas");
-  const size = outputSize(video.videoWidth || 1280, video.videoHeight || 720, layout.aspect, maxHeight);
+  const shaped = croppedSize(video.videoWidth || 1280, video.videoHeight || 720, edits?.crop ?? null);
+  const size = outputSize(shaped.width, shaped.height, layout.aspect, maxHeight);
   canvas.width = size.width;
   canvas.height = size.height;
   const ctx = canvas.getContext("2d", { alpha: false });
   if (!ctx) throw new Error("Could not create the export canvas.");
-  const framer = await prepareFramer(
+  const framer = await prepareFramer({
     frame,
-    canvas.width,
-    canvas.height,
-    video.videoWidth,
-    video.videoHeight,
+    width: canvas.width,
+    height: canvas.height,
+    sourceWidth: video.videoWidth,
+    sourceHeight: video.videoHeight,
     camera,
     captions,
     webcam,
     layout,
-  );
+    edits,
+  });
   // Webcam: a second element kept on the take's clock (this path plays in real time).
   let cameraVideo: HTMLVideoElement | null = null;
   let cameraUrl: string | null = null;

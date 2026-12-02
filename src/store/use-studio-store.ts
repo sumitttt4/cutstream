@@ -1,5 +1,6 @@
 "use client";
 
+import { DEFAULT_FRAME_EDITS, type FrameEdits } from "@/lib/edit/regions";
 import { create } from "zustand";
 import { analyzeSession, type EditState } from "@/lib/detectors/analyze";
 import { autoCutAllowed } from "@/lib/licence/plan";
@@ -133,7 +134,15 @@ interface StudioState {
   /** Webcam bubble placement for the open take. */
   cameraLayout: CameraLayout;
   setCameraLayout: (patch: Partial<CameraLayout>) => void;
+  /** Crop and blurred areas for the open take. */
+  frameEdits: FrameEdits;
+  setFrameEdits: (patch: Partial<FrameEdits>) => void;
+  /** Which rectangle is being dragged on the player (not saved). */
+  regionEdit: RegionEdit | null;
+  setRegionEdit: (edit: RegionEdit | null) => void;
 }
+
+export type RegionEdit = { kind: "crop" } | { kind: "blur"; id: string };
 
 export const useStudioStore = create<StudioState>((set, get) => {
   const editState = (): EditState => {
@@ -239,6 +248,10 @@ export const useStudioStore = create<StudioState>((set, get) => {
     setCaptions: (patch) => set({ captions: { ...get().captions, ...patch } }),
     cameraLayout: DEFAULT_CAMERA_LAYOUT,
     setCameraLayout: (patch) => set({ cameraLayout: { ...get().cameraLayout, ...patch } }),
+    frameEdits: DEFAULT_FRAME_EDITS,
+    setFrameEdits: (patch) => set({ frameEdits: { ...get().frameEdits, ...patch } }),
+    regionEdit: null,
+    setRegionEdit: (regionEdit) => set({ regionEdit }),
     setLive: (live) => set({ live }),
 
     openReview: (data, recovered) => {
@@ -268,6 +281,8 @@ export const useStudioStore = create<StudioState>((set, get) => {
         transcript: data.manifest.transcript ?? null,
         captions: { ...DEFAULT_CAPTIONS, ...data.manifest.captions },
         cameraLayout: { ...DEFAULT_CAMERA_LAYOUT, ...data.manifest.cameraLayout },
+        frameEdits: { ...DEFAULT_FRAME_EDITS, ...data.manifest.frameEdits },
+        regionEdit: null,
         past: [],
         future: [],
         mode: "auto",

@@ -1,3 +1,4 @@
+import type { FrameEdits } from "@/lib/edit/regions";
 import type { CaptionSettings, Transcript } from "@/lib/captions/captions";
 import type { CameraLayout } from "@/lib/camera/bubble";
 import type { PointerTrack, RawPointerEvent } from "@/lib/zoom/pointer-track";
@@ -93,6 +94,8 @@ export interface SessionManifest {
   camera?: CameraTrackInfo;
   /** Where and how the webcam bubble is drawn. */
   cameraLayout?: CameraLayout;
+  /** Crop and blurred areas. */
+  frameEdits?: FrameEdits;
 }
 
 /** Everything needed to open a session in review: media plus the saved envelopes. */
