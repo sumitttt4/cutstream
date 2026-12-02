@@ -1,3 +1,5 @@
+import type { PointerTrack, RawPointerEvent } from "@/lib/zoom/pointer-track";
+import type { ZoomSettings } from "@/lib/zoom/zoom-planner";
 export type StudioPhase = "idle" | "recording" | "review" | "exporting";
 export type CaptureSource = "screen" | "demo";
 export type CutReason = "silence" | "idle" | "retake" | "manual";
@@ -77,6 +79,10 @@ export interface SessionManifest {
   disabledCutIds: string[];
   /** Edge trims by cut id. Optional so older manifests still load. */
   trims?: Record<string, CutTrim>;
+  /** Pointer data from the browser extension (tab recordings only). */
+  pointer?: PointerTrack;
+  /** Auto-zoom choices for this take. */
+  zoom?: ZoomSettings;
 }
 
 /** Everything needed to open a session in review: media plus the saved envelopes. */
@@ -92,4 +98,6 @@ export interface ActiveCapture {
   stream: MediaStream;
   warning: string | null;
   stop: () => void;
+  /** Pointer events captured alongside (the demo's synthetic ones). */
+  pointerEvents?: () => { events: RawPointerEvent[]; viewport: { width: number; height: number } } | null;
 }

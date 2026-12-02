@@ -16,13 +16,21 @@ export type ProFeature =
   /** Suggest a silence threshold from the take. */
   | "autoThreshold"
   /** Dithered wallpapers, uploads and framing behind exports. */
-  | "backgrounds";
+  | "backgrounds"
+  /** Zoom on clicks and typing, plus a smooth cursor (tab recordings via the extension). */
+  | "autoZoom";
 
 export const PRO_FEATURES: Record<ProFeature, string> = {
   autoCut: "Auto-cut silence and idle screens",
   autoThreshold: "Auto threshold",
   backgrounds: "Export backgrounds and framing",
+  autoZoom: "Auto-zoom and smooth cursor for tab recordings",
 };
+
+/** Auto-zoom applies with Pro; the demo always shows it, like auto-cut. */
+export function autoZoomAllowed(plan: Plan, source: CaptureSource | null | undefined): boolean {
+  return hasFeature(plan, "autoZoom") || source === "demo";
+}
 
 export function hasFeature(plan: Plan, feature: ProFeature): boolean {
   // Every Pro feature ships with the one licence today; tiers would branch here.

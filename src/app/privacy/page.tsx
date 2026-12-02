@@ -25,6 +25,15 @@ export default function PrivacyPage() {
         </p>
       </LegalSection>
 
+      <LegalSection title="The browser extension">
+        <p>
+          The optional CutStream extension only acts on the tab you choose to record. While you record it, the
+          extension sends that tab&apos;s pointer position, clicks, scrolls and the position where you type (never what
+          you type) to the CutStream studio in your own browser. The data is saved with your take in the browser and
+          used for auto-zoom. It never reaches our servers.
+        </p>
+      </LegalSection>
+
       <LegalSection title="What we store">
         <p>
           Nothing about you. CutStream has no accounts, and recording, editing and exporting work without sending us any

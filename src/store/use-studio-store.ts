@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import { analyzeSession, type EditState } from "@/lib/detectors/analyze";
 import { autoCutAllowed } from "@/lib/licence/plan";
+import { DEFAULT_ZOOM, type ZoomSettings } from "@/lib/zoom/zoom-planner";
 import { useLicenceStore } from "@/store/use-licence-store";
 import type { CutList } from "@/lib/detectors/cut-merger";
 import type { LiveSnapshot } from "@/lib/detectors/live-detector";
@@ -115,6 +116,9 @@ interface StudioState {
   setExportState: (patch: Partial<ExportState>) => void;
   /** Re-runs the analysis with the current edits (e.g. after the licence changes). */
   refreshCutList: () => void;
+  /** Auto-zoom choices for the open take (saved with it). */
+  zoom: ZoomSettings;
+  setZoom: (patch: Partial<ZoomSettings>) => void;
 }
 
 export const useStudioStore = create<StudioState>((set, get) => {
@@ -213,6 +217,8 @@ export const useStudioStore = create<StudioState>((set, get) => {
     setError: (error) => set({ error }),
     setNotice: (notice) => set({ notice }),
     refreshCutList: () => set({ cutList: recompute(editState()) }),
+    zoom: DEFAULT_ZOOM,
+    setZoom: (patch) => set({ zoom: { ...get().zoom, ...patch } }),
     setLive: (live) => set({ live }),
 
     openReview: (data, recovered) => {
@@ -237,6 +243,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
         live: null,
         review,
         ...edit,
+        zoom: { ...DEFAULT_ZOOM, ...data.manifest.zoom },
         past: [],
         future: [],
         mode: "auto",

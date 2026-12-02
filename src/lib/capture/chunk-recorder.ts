@@ -1,12 +1,7 @@
 import { watchAudioContext } from "@/lib/capture/resources";
 import type { SessionWriter } from "@/lib/storage/opfs-store";
 
-const MIME_CANDIDATES = [
-  "video/webm;codecs=vp9,opus",
-  "video/webm;codecs=vp8,opus",
-  "video/webm",
-  "video/mp4",
-];
+const MIME_CANDIDATES = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm", "video/mp4"];
 
 export interface ChunkRecorder {
   readonly mimeType: string;
@@ -29,10 +24,7 @@ export function pickRecorderMimeType(): string {
  * every second with a key frame requested every second. Each chunk is written to
  * OPFS and dropped from memory; without OPFS, chunks stay in memory.
  */
-export async function startChunkRecorder(
-  stream: MediaStream,
-  writer: SessionWriter | null,
-): Promise<ChunkRecorder> {
+export async function startChunkRecorder(stream: MediaStream, writer: SessionWriter | null): Promise<ChunkRecorder> {
   if (typeof MediaRecorder === "undefined") {
     throw new Error("Recording is not supported in this browser.");
   }

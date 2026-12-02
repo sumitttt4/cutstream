@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>CutStream</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <span class="mark" aria-hidden="true"></span>
+      <h1>CutStream</h1>
+      <span class="version" id="version"></span>
+    </header>
+    <p class="lead">Auto-zoom and a smooth cursor for Chrome tabs you record in CutStream.</p>
+    <ol class="steps">
+      <li>Open the CutStream studio and choose <strong>Record your screen</strong>.</li>
+      <li>In Chrome's picker, choose the <strong>Chrome tab</strong> you want to record.</li>
+      <li>Click and type as usual. Zooms follow you; review and export in the studio.</li>
+    </ol>
+    <p class="status" id="status" role="status"></p>
+    <button type="button" id="open" class="primary">Open the studio</button>
+    <details>
+      <summary>Studio address</summary>
+      <form id="url-form">
+        <label for="studio-url">Use a different CutStream address (for self-hosting)</label>
+        <div class="row">
+          <input id="studio-url" type="url" required spellcheck="false" />
+          <button type="submit">Save</button>
+        </div>
+      </form>
+    </details>
+    <p class="privacy">Only pointer position, clicks and where you type are sent, never what you type, and only from the tab you're recording, to the studio in your own browser.</p>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>
