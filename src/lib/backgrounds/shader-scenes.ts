@@ -1,6 +1,6 @@
 /**
  * Shader backgrounds from Paper Shaders (paper.design, Apache-2.0): a curated
- * set of looks with CutStream's palette. Pure data — the uniforms each shader
+ * set of looks with CutStream's palette. Pure data: the uniforms each shader
  * takes, built from a seed so "Shuffle" gives a new, repeatable variation.
  * Rendering lives in shader-render.ts.
  */

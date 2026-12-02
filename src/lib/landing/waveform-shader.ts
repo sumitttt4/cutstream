@@ -1,7 +1,7 @@
 /**
  * The landing hero's "living waveform": audio ribbons flow across the screen;
  * every few seconds a quiet stretch flattens, amber snip marks flash at its
- * edges, and the wave pinches the gap closed — what CutStream does to a take.
+ * edges, and the wave pinches the gap closed, which is what CutStream does to a take.
  *
  * Pure: the snip schedule, render sizing and GLSL source. The WebGL plumbing
  * lives in `src/components/landing/waveform-shader.tsx`.

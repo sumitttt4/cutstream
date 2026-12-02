@@ -126,7 +126,7 @@ export function ExportPanel({ onBeforeExport }: { onBeforeExport: () => void }) 
       {result ? (
         <div className="studio-enter flex flex-col gap-2 rounded-control border border-control-line bg-surface p-3">
           <p className="font-num text-xs tabular-nums text-muted-foreground">
-            {formatElapsed(result.durationSec * 1000)} · {formatBytes(result.sizeBytes)} ·{" "}
+            {formatElapsed(result.durationSec * 1000)}, {formatBytes(result.sizeBytes)},{" "}
             {result.path === "webcodecs" ? "WebCodecs" : "MediaRecorder"}
           </p>
           <a {...buttonLinkProps("outline", "lg", "w-full")} href={result.url} download={result.fileName}>

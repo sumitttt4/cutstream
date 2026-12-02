@@ -636,7 +636,7 @@ export function TimelinePanel({
     setHoverCut({
       id: cut.id,
       x,
-      label: `${REASON[cut.reason]} ${(applied.end - applied.start).toFixed(2)}s · ${formatElapsed(applied.start * 1000)}–${formatElapsed(applied.end * 1000)}`,
+      label: `${REASON[cut.reason]} ${(applied.end - applied.start).toFixed(2)}s, ${formatElapsed(applied.start * 1000)} to ${formatElapsed(applied.end * 1000)}`,
     });
     schedule();
   };
@@ -685,10 +685,12 @@ export function TimelinePanel({
           {selectedEdge && selectedCut ? (
             <span className="studio-enter flex h-7 items-center gap-2 rounded-[6px] border border-amber/40 bg-amber/10 pl-2 pr-1 text-[11px] font-semibold text-amber">
               <span className="font-num tabular-nums">
-                {REASON[selectedCut.reason]} · {selectedEdge.side}{" "}
+                {REASON[selectedCut.reason]}, {selectedEdge.side} edge at{" "}
                 {formatRulerTime(edgeTime(selectedCut, selectedEdge.side), 0.05)}
               </span>
-              <span className="hidden font-medium text-amber/70 lg:inline">⌥←→ nudge · ⇧ 0.5 s · Esc</span>
+              <span className="hidden font-medium text-amber/70 lg:inline">
+                ⌥←→ to nudge, ⇧ for 0.5 s, Esc to clear
+              </span>
               <button
                 type="button"
                 className="grid h-5 w-5 place-items-center rounded-[4px] text-amber/80 hover:text-amber"
@@ -891,7 +893,7 @@ export function TimelinePanel({
                 const hit = hitTest(x, y, w, view, cutList.cuts);
                 if (hit.kind === "cut") {
                   const cut = hit.cut;
-                  const label = `${REASON[cut.reason]} · ${formatElapsed(cut.start * 1000)}–${formatElapsed(cut.end * 1000)} · ${
+                  const label = `${REASON[cut.reason]}, ${formatElapsed(cut.start * 1000)} to ${formatElapsed(cut.end * 1000)}, ${
                     cut.active ? "click to restore" : "restored, click to cut"
                   }`;
                   setHoverCut((current) =>
@@ -1028,14 +1030,14 @@ export function TimelinePanel({
           <Stat
             label="Time saved"
             value={`${formatElapsed(cutList.savedSec * 1000)}${
-              cutList.rawSec > 0 ? ` · ${Math.round((cutList.savedSec / cutList.rawSec) * 100)}%` : ""
+              cutList.rawSec > 0 ? ` (${Math.round((cutList.savedSec / cutList.rawSec) * 100)}%)` : ""
             }`}
             accent
           />
         </dl>
         <p className="hidden text-[11px] text-muted-foreground md:block">
-          Ctrl/⌘ scroll zoom · Shift scroll pan · + − zoom · \ fit · [ ] cuts · double-click to frame · drag cut edges
-          to trim · E select edge · ⌥←→ nudge
+          Ctrl/⌘ scroll to zoom, Shift scroll to pan, + − to zoom, \ to fit, [ ] to step through cuts. Double-click to
+          frame, drag cut edges to trim, E to select an edge, ⌥←→ to nudge it.
         </p>
       </div>
     </div>

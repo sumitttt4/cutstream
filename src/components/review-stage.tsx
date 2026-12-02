@@ -91,7 +91,7 @@ export function ReviewStage({
           role="status"
         >
           <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-primary align-middle" aria-hidden />
-          {SKIP_LABEL[skipFlash.reason]} · {skipFlash.seconds.toFixed(1)} s
+          {SKIP_LABEL[skipFlash.reason]}, {skipFlash.seconds.toFixed(1)} s
         </p>
       ) : null}
       {exporting ? (

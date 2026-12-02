@@ -1,7 +1,6 @@
 "use client";
 
 import { useMemo, useRef } from "react";
-import { Wand2 } from "lucide-react";
 import { RangeSlider } from "@/components/range-slider";
 import { ProTag } from "@/components/licence-dialog";
 import { suggestThresholdDb } from "@/lib/detectors/adaptive-threshold";
@@ -152,7 +151,6 @@ export function RulesSidebar() {
         spec.key === "thresholdDb" ? (
           <Tip label="Suggest a threshold from this take's noise floor and speech level">
             <button type="button" className="studio-chip" onClick={autoThreshold} disabled={busy || noAudio}>
-              <Wand2 size={11} aria-hidden />
               Auto
             </button>
           </Tip>
