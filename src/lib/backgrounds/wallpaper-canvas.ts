@@ -6,6 +6,7 @@
 
 import { ditherColors } from "@/lib/backgrounds/dither";
 import { renderScene } from "@/lib/backgrounds/scenes";
+import { renderGeneratedArt, renderShaderScene } from "@/lib/backgrounds/shader-render";
 import type { BackgroundChoice } from "@/lib/backgrounds/types";
 import { cornerRadius, wallpaperRenderSize, type FrameStyle, type Rect } from "@/lib/export/frame-layout";
 
@@ -46,6 +47,17 @@ export async function paintWallpaper(
     const pixels = renderScene(choice.scene, size.width, size.height, choice.seed);
     context2d(small).putImageData(new ImageData(pixels, size.width, size.height), 0, 0);
     ctx.drawImage(small, 0, 0, size.width * size.scale, size.height * size.scale);
+    return out;
+  }
+
+  if (choice.kind === "generated") {
+    ctx.drawImage(await renderGeneratedArt(choice.seed, width, height), 0, 0, width, height);
+    return out;
+  }
+
+  if (choice.kind === "shader") {
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(await renderShaderScene(choice.shader, choice.seed, width, height), 0, 0, width, height);
     return out;
   }
 

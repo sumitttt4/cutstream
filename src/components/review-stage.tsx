@@ -7,7 +7,8 @@ import { sceneDataUrl } from "@/lib/backgrounds/wallpaper-canvas";
 import { useCameraPlan } from "@/components/use-camera-plan";
 import { framedRect } from "@/lib/export/frame-layout";
 import { cameraFor, drawPointerOverlay, normalisedView, planRenders, type CameraPlan } from "@/lib/zoom/camera-plan";
-import { NO_BACKGROUND } from "@/lib/backgrounds/types";
+import { generatedArtDataUrl, shaderSceneDataUrl } from "@/lib/backgrounds/shader-render";
+import { NO_BACKGROUND, type BackgroundChoice } from "@/lib/backgrounds/types";
 import { useFrameStore } from "@/store/use-frame-store";
 import { useLicenceStore } from "@/store/use-licence-store";
 import { useStudioStore } from "@/store/use-studio-store";
@@ -59,7 +60,7 @@ export function ReviewStage({
       className="relative aspect-video w-full overflow-hidden rounded-panel border border-hairline bg-black [container-type:inline-size]"
       data-framed={preview ? "" : undefined}
     >
-      {preview ? <div aria-hidden className="absolute [image-rendering:pixelated]" style={preview.wallpaper} /> : null}
+      {preview ? <div aria-hidden className="absolute" style={preview.wallpaper} /> : null}
       <div
         className={box ? "absolute overflow-hidden" : "absolute inset-0"}
         style={box}
@@ -118,11 +119,7 @@ function useFramePreview(source: { width: number; height: number } | null) {
   const pro = useLicenceStore((state) => state.plan === "pro");
   const background = pro ? storedBackground : NO_BACKGROUND;
   const style = useFrameStore((state) => state.style);
-  const image = useMemo(() => {
-    if (background.kind === "scene") return sceneDataUrl(background, 320, 180);
-    if (background.kind === "upload") return background.dataUrl;
-    return null;
-  }, [background]);
+  const image = useWallpaperPreview(background);
 
   if (!image || !source) return null;
   // Output area inside the 16:9 stage (percent of the stage).
@@ -140,6 +137,8 @@ function useFramePreview(source: { width: number; height: number } | null) {
     width: pct(out.width, stage.width),
     height: pct(out.height, stage.height),
     backgroundImage: `url(${image})`,
+    // Dithered art keeps its hard pixels; shaders are smooth.
+    imageRendering: background.kind === "shader" ? "auto" : "pixelated",
     backgroundSize: "cover",
     backgroundPosition: "center",
   };
@@ -214,4 +213,41 @@ function useCameraPreview(
       video.style.transform = "";
     };
   }, [videoRef, overlayRef, plan]);
+}
+
+/** Preview image for a background: generated scenes inline, shaders rendered once (async). */
+function useWallpaperPreview(background: BackgroundChoice): string | null {
+  const sync = useMemo(() => {
+    if (background.kind === "scene") return sceneDataUrl(background, 320, 180);
+    if (background.kind === "upload") return background.dataUrl;
+    return null;
+  }, [background]);
+  const [shader, setShader] = useState<{ key: string; url: string } | null>(null);
+  const shaderKey =
+    background.kind === "shader"
+      ? `${background.shader}:${background.seed}`
+      : background.kind === "generated"
+        ? `generated:${background.seed}`
+        : null;
+  useEffect(() => {
+    if ((background.kind !== "shader" && background.kind !== "generated") || !shaderKey) return;
+    let cancelled = false;
+    const render =
+      background.kind === "shader"
+        ? shaderSceneDataUrl(background.shader, background.seed, 640, 360)
+        : generatedArtDataUrl(background.seed, 640, 360);
+    void render.then(
+      (url) => {
+        if (!cancelled) setShader({ key: shaderKey, url });
+      },
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [background, shaderKey]);
+  if (background.kind === "shader" || background.kind === "generated") {
+    return shader && shader.key === shaderKey ? shader.url : null;
+  }
+  return sync;
 }

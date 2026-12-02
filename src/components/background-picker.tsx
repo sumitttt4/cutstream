@@ -1,11 +1,13 @@
 "use client";
 
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ProTag } from "@/components/licence-dialog";
 import { RangeSlider } from "@/components/range-slider";
-import { RefreshIcon, UploadIcon } from "@/components/ui/animated-icons";
+import { RefreshIcon, SparklesIcon, UploadIcon } from "@/components/ui/animated-icons";
 import { Button } from "@/components/ui/button";
 import { SCENES, type SceneKind } from "@/lib/backgrounds/scenes";
+import { generatedArtDataUrl, shaderSceneDataUrl } from "@/lib/backgrounds/shader-render";
+import { SHADER_SCENES, type ShaderSceneKind } from "@/lib/backgrounds/shader-scenes";
 import { NO_BACKGROUND } from "@/lib/backgrounds/types";
 import { ditherUpload, sceneDataUrl } from "@/lib/backgrounds/wallpaper-canvas";
 import { DEFAULT_FRAME, FRAME_LIMITS } from "@/lib/export/frame-layout";
@@ -34,6 +36,10 @@ export function BackgroundPicker() {
   const upload = useFrameStore((state) => state.upload);
   const setBackground = useFrameStore((state) => state.setBackground);
   const pickScene = useFrameStore((state) => state.pickScene);
+  const pickShader = useFrameStore((state) => state.pickShader);
+  const generate = useFrameStore((state) => state.generate);
+  const generated = useFrameStore((state) => state.generated);
+  const generatedThumbs = useGeneratedThumbs(generated);
   const shuffle = useFrameStore((state) => state.shuffle);
   const setUpload = useFrameStore((state) => state.setUpload);
   const setStyle = useFrameStore((state) => state.setStyle);
@@ -41,6 +47,8 @@ export function BackgroundPicker() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [reading, setReading] = useState(false);
 
+  const selectedShader = background.kind === "shader" ? background.shader : null;
+  const shaderThumbs = useShaderThumbs(selectedShader, background.kind === "shader" ? background.seed : null);
   const selectedSeed = background.kind === "scene" ? background.seed : null;
   const selectedScene = background.kind === "scene" ? background.scene : null;
   const thumbs = useMemo(
@@ -86,7 +94,7 @@ export function BackgroundPicker() {
           Background
         </span>
         {!pro ? <ProTag /> : null}
-        {background.kind === "scene" ? (
+        {background.kind === "scene" || background.kind === "shader" || background.kind === "generated" ? (
           <Button size="sm" variant="ghost" className="-mr-1.5 h-7 text-muted-foreground" onClick={shuffle}>
             <RefreshIcon size={14} aria-hidden />
             Shuffle
@@ -136,6 +144,56 @@ export function BackgroundPicker() {
           )}
         </Swatch>
       </div>
+      <span id="generate-label" className="text-[13px] text-muted-foreground">
+        Generated
+      </span>
+      <div role="group" aria-labelledby="generate-label" className="-mt-1.5 grid grid-cols-4 gap-1.5">
+        <Swatch label="New image" checked={false} onSelect={() => requirePro(generate)}>
+          <span className="grid h-full w-full place-items-center border border-dashed border-primary/50 bg-primary/10 text-primary">
+            <SparklesIcon size={16} aria-hidden />
+          </span>
+        </Swatch>
+        {generated.map((seed) => (
+          <Swatch
+            key={seed}
+            label={`Art ${seed % 10000}`}
+            checked={background.kind === "generated" && background.seed === seed}
+            onSelect={() => requirePro(() => setBackground({ kind: "generated", seed }))}
+          >
+            {generatedThumbs[seed] ? (
+              // eslint-disable-next-line @next/next/no-img-element -- generated data URL
+              <img
+                src={generatedThumbs[seed]}
+                alt=""
+                className="h-full w-full object-cover [image-rendering:pixelated]"
+              />
+            ) : (
+              <span className="block h-full w-full animate-pulse bg-raised motion-reduce:animate-none" />
+            )}
+          </Swatch>
+        ))}
+      </div>
+
+      <span id="shader-label" className="text-[13px] text-muted-foreground">
+        Shaders
+      </span>
+      <div role="group" aria-labelledby="shader-label" className="-mt-1.5 grid grid-cols-4 gap-1.5">
+        {SHADER_SCENES.map((scene) => (
+          <Swatch
+            key={scene.kind}
+            label={scene.label}
+            checked={selectedShader === scene.kind}
+            onSelect={() => requirePro(() => pickShader(scene.kind))}
+          >
+            {shaderThumbs[scene.kind] ? (
+              // eslint-disable-next-line @next/next/no-img-element -- generated data URL
+              <img src={shaderThumbs[scene.kind]} alt="" className="h-full w-full object-cover" />
+            ) : (
+              <span className="block h-full w-full bg-surface" />
+            )}
+          </Swatch>
+        ))}
+      </div>
       <input
         ref={fileRef}
         type="file"
@@ -147,7 +205,7 @@ export function BackgroundPicker() {
       />
       <p className="text-xs leading-5 text-muted-foreground">
         Your recording sits on the wallpaper in the exported video. Uploads are dithered to match and stay in this
-        browser.
+        browser. Shaders by Paper.
       </p>
 
       {framed ? (
@@ -230,4 +288,72 @@ function Swatch({
       <span className={`truncate text-[11px] ${checked ? "text-ink" : "text-muted-foreground"}`}>{label}</span>
     </button>
   );
+}
+
+const shaderThumbCache = new Map<string, string>();
+
+/**
+ * Shader swatches render through WebGL, so they're made one at a time after
+ * mount and cached; the selected one follows its seed.
+ */
+function useShaderThumbs(
+  selected: ShaderSceneKind | null,
+  seed: number | null,
+): Partial<Record<ShaderSceneKind, string>> {
+  const [thumbs, setThumbs] = useState<Partial<Record<ShaderSceneKind, string>>>({});
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      for (const scene of SHADER_SCENES) {
+        const thumbSeed = scene.kind === selected && seed !== null ? seed : SWATCH_SEED;
+        const key = `${scene.kind}:${thumbSeed}`;
+        let url = shaderThumbCache.get(key);
+        if (!url) {
+          try {
+            url = await shaderSceneDataUrl(scene.kind, thumbSeed, 96, 54);
+            shaderThumbCache.set(key, url);
+          } catch {
+            continue;
+          }
+        }
+        if (cancelled) return;
+        const ready = url;
+        setThumbs((current) => (current[scene.kind] === ready ? current : { ...current, [scene.kind]: ready }));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [selected, seed]);
+  return thumbs;
+}
+
+const generatedThumbCache = new Map<number, string>();
+
+/** Thumbnails for recently generated images, rendered one at a time and cached. */
+function useGeneratedThumbs(seeds: readonly number[]): Record<number, string> {
+  const [thumbs, setThumbs] = useState<Record<number, string>>({});
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      for (const seed of seeds) {
+        let url = generatedThumbCache.get(seed);
+        if (!url) {
+          try {
+            url = await generatedArtDataUrl(seed, 128, 72);
+            generatedThumbCache.set(seed, url);
+          } catch {
+            continue;
+          }
+        }
+        if (cancelled) return;
+        const ready = url;
+        setThumbs((current) => (current[seed] === ready ? current : { ...current, [seed]: ready }));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [seeds]);
+  return thumbs;
 }
