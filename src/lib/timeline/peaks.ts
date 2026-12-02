@@ -51,7 +51,7 @@ export function peakRange(pyramid: PeakPyramid, from: number, to: number): numbe
 /**
  * Pure: level thresholds at the given quantiles of the take's audible hops, so
  * waveform colour bands spread evenly whatever the recording's loudness. Long
- * takes are subsampled (≤ 4096 hops) — the distribution is what matters.
+ * takes are subsampled (≤ 4096 hops): the distribution is what matters.
  */
 export function levelQuantiles(pyramid: PeakPyramid, quantiles: readonly number[], floor = 0.02): number[] {
   const base = pyramid.levels[0];

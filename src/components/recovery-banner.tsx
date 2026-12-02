@@ -39,7 +39,7 @@ export function RecoveryBanner({
         </span>
         <span className="font-num text-xs tabular-nums text-muted-foreground">
           {" "}
-          · {time} · {formatElapsed(manifest.rawDurationSec * 1000)} · {manifest.source === "demo" ? "Demo" : "Screen"}
+          from {time}, {formatElapsed(manifest.rawDurationSec * 1000)}, {manifest.source === "demo" ? "demo" : "screen"}
         </span>
       </p>
       <div className="flex flex-wrap gap-2">

@@ -3,7 +3,7 @@ import { LegalPage, LegalSection } from "@/components/legal-page";
 import { CONTACT_EMAIL, REFUND_DAYS } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: "Refunds · CutStream",
+  title: "Refunds | CutStream",
   description: `A ${REFUND_DAYS}-day, no-questions-asked refund on CutStream Pro.`,
   alternates: { canonical: "/refunds" },
 };

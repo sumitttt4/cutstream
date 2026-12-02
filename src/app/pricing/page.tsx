@@ -10,7 +10,7 @@ import { faqPage, softwareApplication } from "@/lib/seo/structured-data";
 import { buttonLinkProps } from "@/components/ui/button";
 
 export const metadata: Metadata = {
-  title: "Pricing · CutStream",
+  title: "Pricing | CutStream",
   description: "Free to record, edit and export. A one-time Pro licence adds auto-cut and premium tools.",
   alternates: { canonical: "/pricing" },
 };

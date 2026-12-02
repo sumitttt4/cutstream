@@ -1,6 +1,6 @@
 import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
-import { ArrowRight, Download, HardDrive, Plus, Scissors, ShieldCheck, Video } from "lucide-react";
+import { Download, HardDrive, Plus, Scissors, ShieldCheck, Video } from "lucide-react";
 import exportShot from "@/assets/landing/export.jpg";
 import recordingShot from "@/assets/landing/recording.jpg";
 import reviewShot from "@/assets/landing/review.jpg";
@@ -220,7 +220,6 @@ function Nav() {
         <div className="flex items-center gap-2">
           <Link href="/studio" {...buttonLinkProps("default")}>
             Open studio
-            <ArrowRight size={15} aria-hidden />
           </Link>
         </div>
       </div>
@@ -248,14 +247,7 @@ function Hero() {
         >
           Record once.
           <br />
-          <span
-            className="bg-clip-text text-transparent"
-            style={{
-              backgroundImage: "linear-gradient(90deg, #60a5fa 0%, #38bdf8 50%, #2dd4bf 100%)",
-            }}
-          >
-            Ship it already cut.
-          </span>
+          Ship it already cut.
         </h1>
         <p className="max-w-[36rem] text-pretty text-base leading-7 text-muted-foreground sm:text-lg">
           CutStream removes silence, frozen screens and fumbled takes while you record. Hit stop and your timeline is
@@ -263,7 +255,6 @@ function Hero() {
         </p>
         <Link href="/studio" {...buttonLinkProps("default", "lg", "h-12 px-6 text-[15px]")}>
           Try the live demo
-          <ArrowRight size={16} aria-hidden />
         </Link>
         <p className="text-sm text-muted-foreground">
           Free to record, cut by hand and export, with no account. Auto-cut comes with a one-time Pro licence.
@@ -300,7 +291,7 @@ function Workbench() {
         <figcaption className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-3.5 py-2.5 text-xs text-muted-foreground">
           <span>Real screenshot of the studio after a demo take.</span>
           <span className="font-num tabular-nums">
-            <span className="text-ink">24.0 s</span> recorded → <span className="text-amber">6.8 s</span> kept
+            <span className="text-ink">24.0 s</span> recorded, <span className="text-amber">6.8 s</span> kept
           </span>
         </figcaption>
       </figure>

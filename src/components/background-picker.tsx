@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ProTag } from "@/components/licence-dialog";
 import { RangeSlider } from "@/components/range-slider";
-import { RefreshIcon, SparklesIcon, UploadIcon } from "@/components/ui/animated-icons";
+import { PlusIcon, RefreshIcon, UploadIcon } from "@/components/ui/animated-icons";
 import { Button } from "@/components/ui/button";
 import { SCENES, type SceneKind } from "@/lib/backgrounds/scenes";
 import { generatedArtDataUrl, shaderSceneDataUrl } from "@/lib/backgrounds/shader-render";
@@ -150,13 +150,13 @@ export function BackgroundPicker() {
       <div role="group" aria-labelledby="generate-label" className="-mt-1.5 grid grid-cols-4 gap-1.5">
         <Swatch label="New image" checked={false} onSelect={() => requirePro(generate)}>
           <span className="grid h-full w-full place-items-center border border-dashed border-primary/50 bg-primary/10 text-primary">
-            <SparklesIcon size={16} aria-hidden />
+            <PlusIcon size={16} aria-hidden />
           </span>
         </Swatch>
         {generated.map((seed) => (
           <Swatch
             key={seed}
-            label={`Art ${seed % 10000}`}
+            label={`Image ${seed % 10000}`}
             checked={background.kind === "generated" && background.seed === seed}
             onSelect={() => requirePro(() => setBackground({ kind: "generated", seed }))}
           >
@@ -205,7 +205,7 @@ export function BackgroundPicker() {
       />
       <p className="text-xs leading-5 text-muted-foreground">
         Your recording sits on the wallpaper in the exported video. Uploads are dithered to match and stay in this
-        browser. Shaders by Paper.
+        browser. Shaders by Paper (paper.design).
       </p>
 
       {framed ? (

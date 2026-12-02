@@ -63,7 +63,7 @@ export function LiveControlBar({
             <Stat
               label="Saved"
               value={`${formatElapsed((cutList?.savedSec ?? 0) * 1000)}${
-                raw > 0 ? ` · ${Math.round(((cutList?.savedSec ?? 0) / raw) * 100)}%` : ""
+                raw > 0 ? ` (${Math.round(((cutList?.savedSec ?? 0) / raw) * 100)}%)` : ""
               }`}
               accent
             />
@@ -78,7 +78,7 @@ export function LiveControlBar({
             <Meter
               label="Diff"
               value={
-                live?.hasVideo === false ? "no video" : live?.diffPct == null ? "—" : `${live.diffPct.toFixed(3)}%`
+                live?.hasVideo === false ? "no video" : live?.diffPct == null ? "waiting" : `${live.diffPct.toFixed(3)}%`
               }
               fraction={live?.diffPct == null ? 0 : Math.min(1, live.diffPct / 0.1)}
             />
@@ -145,6 +145,6 @@ function Meter({ label, value, fraction }: { label: string; value: string; fract
 }
 
 function formatDb(db: number | null): string {
-  if (db === null) return "—";
+  if (db === null) return "waiting";
   return db <= -119 ? "−∞" : db.toFixed(1);
 }

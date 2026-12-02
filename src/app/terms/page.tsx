@@ -4,7 +4,7 @@ import { LegalPage, LegalSection } from "@/components/legal-page";
 import { REFUND_DAYS } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: "Terms · CutStream",
+  title: "Terms | CutStream",
   description: "The terms for using CutStream and buying a Pro licence.",
   alternates: { canonical: "/terms" },
 };

@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "CutStream — auto-zoom for tab recordings",
+  "name": "CutStream: auto-zoom for tab recordings",
   "short_name": "CutStream",
   "version": "0.1.0",
   "description": "Adds auto-zoom on clicks and typing, plus a smooth cursor, to Chrome tabs you record in CutStream.",

@@ -46,7 +46,7 @@ export function VideoStage({
     videoTrack?.readyState === "live" ? "video live" : stream ? "video ended" : null,
   ]
     .filter(Boolean)
-    .join(" · ");
+    .join(", ");
 
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center px-4 py-5 sm:px-6">

@@ -5,7 +5,7 @@ import { formatRulerTime, pxPerSec, rulerStep, type View } from "@/lib/timeline/
 import type { CutReason, CutSpan, KeptSpan } from "@/lib/types";
 
 /**
- * Multitrack timeline: a time ruler, then three lanes — Cuts (one clip per
+ * Multitrack timeline: a time ruler, then three lanes: Cuts (one clip per
  * cut), Take (kept segments as clips, removed media as hatched ghosts) and
  * Audio (the waveform inside matching clips). Draws only the visible `view`.
  * All sizes are CSS pixels; the renderer scales by devicePixelRatio.
@@ -239,7 +239,7 @@ export function drawTimelineStatic(ctx: CanvasRenderingContext2D, scene: Timelin
       ctx,
       box,
       takeLane,
-      [`Clip ${index + 1} · ${(span.end - span.start).toFixed(1)}s`, `${index + 1}`],
+      [`Clip ${index + 1}, ${(span.end - span.start).toFixed(1)}s`, `${index + 1}`],
       `rgba(${INK}, 0.95)`,
       scene.sansFont,
       scene.filmstrip ? "rgba(8, 12, 32, 0.72)" : null,
@@ -324,7 +324,7 @@ function drawEdgeAffordance(
   ctx.fill();
 }
 
-/** Overlay layer: hover line, mark range and playhead — cheap enough for every frame. */
+/** Overlay layer: hover line, mark range and playhead, cheap enough for every frame. */
 export function drawTimelineOverlay(ctx: CanvasRenderingContext2D, overlay: TimelineOverlay): void {
   const { width, height, dpr, view } = overlay;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

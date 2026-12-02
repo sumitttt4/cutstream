@@ -20,7 +20,7 @@ export function PricingCta() {
     <div className="flex flex-col gap-2">
       {CHECKOUT_URL ? (
         <a {...buttonLinkProps("default", "lg", "w-full")} href={CHECKOUT_URL}>
-          Buy Pro · {PRO_PRICE_LABEL}
+          Buy Pro for {PRO_PRICE_LABEL}
         </a>
       ) : (
         <p className="text-sm text-muted-foreground">Purchases open soon.</p>

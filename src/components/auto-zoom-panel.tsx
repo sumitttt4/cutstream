@@ -116,7 +116,7 @@ export function AutoZoomPanel({ onJump }: { onJump: (time: number) => void }) {
                     aria-label={`Jump to zoom at ${formatElapsed(segment.start * 1000)}`}
                   >
                     <span className={`h-2 w-2 shrink-0 rounded-full ${off ? "bg-white/20" : "bg-teal"}`} aria-hidden />
-                    {formatElapsed(segment.start * 1000)} – {formatElapsed(segment.end * 1000)}
+                    {formatElapsed(segment.start * 1000)} to {formatElapsed(segment.end * 1000)}
                   </button>
                   <button
                     type="button"

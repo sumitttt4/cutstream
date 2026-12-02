@@ -35,11 +35,11 @@ export function HeaderBar({
   const status = finishing
     ? "Finishing"
     : recording
-      ? `Recording${sourceLabel ? ` · ${sourceLabel}` : ""}`
+      ? `Recording${sourceLabel ? ` ${sourceLabel.toLowerCase()}` : ""}`
       : phase === "exporting"
         ? "Exporting"
         : reviewing
-          ? `Review${recovered ? " · Recovered" : ""}`
+          ? `Review${recovered ? " (recovered)" : ""}`
           : "Idle";
 
   return (

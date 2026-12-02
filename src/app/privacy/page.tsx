@@ -3,7 +3,7 @@ import { LegalPage, LegalSection } from "@/components/legal-page";
 import { CONTACT_EMAIL } from "@/lib/site";
 
 export const metadata: Metadata = {
-  title: "Privacy · CutStream",
+  title: "Privacy | CutStream",
   description: "What CutStream stores, what it never sees, and who processes payments.",
   alternates: { canonical: "/privacy" },
 };
