@@ -10,5 +10,11 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { path: "/terms", priority: 0.3 },
     { path: "/refunds", priority: 0.3 },
   ];
-  return pages.map(({ path, priority }) => ({ url: `${SITE_URL}${path}`, changeFrequency: "monthly", priority }));
+  const lastModified = new Date();
+  return pages.map(({ path, priority }) => ({
+    url: `${SITE_URL}${path}`,
+    lastModified,
+    changeFrequency: "monthly",
+    priority,
+  }));
 }
