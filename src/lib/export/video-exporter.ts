@@ -19,11 +19,11 @@ import {
 } from "mediabunny";
 import type { BackgroundChoice } from "@/lib/backgrounds/types";
 import { bakeShadow, composeFrame, context2d, makeCanvas, paintWallpaper } from "@/lib/backgrounds/wallpaper-canvas";
-import { cappedSize } from "@/lib/export/output-size";
+import { DEFAULT_EXPORT_LAYOUT, outputSize, type ExportLayout } from "@/lib/export/aspect";
+import { viewAt, type ViewPlan } from "@/lib/export/view-plan";
 import { framedRect, type FrameStyle, type Rect } from "@/lib/export/frame-layout";
 import type { KeptSpan } from "@/lib/types";
-import { cameraFor, drawPointerOverlay, planRenders, type CameraPlan } from "@/lib/zoom/camera-plan";
-import { viewRect } from "@/lib/zoom/zoom-planner";
+import { drawPointerOverlay, planRenders, type CameraPlan } from "@/lib/zoom/camera-plan";
 import { cueAt, type CaptionCue, type CaptionPosition, type CaptionStyle } from "@/lib/captions/captions";
 import { captionFontFamily, drawCaption } from "@/lib/captions/draw-caption";
 import { CameraFeed } from "@/lib/camera/camera-feed";
@@ -44,6 +44,8 @@ export interface ExportRequest {
   captions?: BurnedCaptions | null;
   /** Webcam bubble: the separate camera recording and where to draw it. */
   webcam?: CameraOverlay | null;
+  /** Output shape and how the recording fills it. Absent = the source's shape. */
+  layout?: ExportLayout;
 }
 
 export interface CameraOverlay {
@@ -104,6 +106,8 @@ interface Framer {
   rect: Rect;
   style: FrameStyle;
   camera: CameraPlan | null;
+  /** Which part of the source shows at each moment (zoom and fill cropping). */
+  view: ViewPlan;
   captions: BurnedCaptions | null;
   captionFont: string;
   /** Webcam overlay; the frame source is filled in per path (decoder or video element). */
@@ -126,14 +130,14 @@ function drawCameraFrame(
   draw: (sx: number, sy: number, sw: number, sh: number) => void,
   bubbleDraw?: (ctx: Ctx2D, rect: Rect) => void,
 ): void {
-  if (!framer.camera) {
-    draw(0, 0, framer.sourceWidth, framer.sourceHeight);
-  } else {
-    const camera = cameraFor(framer.camera, t);
-    const view = viewRect(camera, framer.sourceWidth, framer.sourceHeight);
-    draw(view.sx, view.sy, view.sw, view.sh);
-    drawPointerOverlay(ctx, framer.camera, t, camera, rect);
-  }
+  const view = viewAt(framer.view, t);
+  draw(
+    view.x * framer.sourceWidth,
+    view.y * framer.sourceHeight,
+    view.w * framer.sourceWidth,
+    view.h * framer.sourceHeight,
+  );
+  if (framer.camera) drawPointerOverlay(ctx, framer.camera, t, view, rect);
   bubbleDraw?.(ctx, rect);
   if (framer.captions) {
     const cue = cueAt(framer.captions.cues, t);
@@ -150,17 +154,22 @@ async function prepareFramer(
   cameraPlan: CameraPlan | null = null,
   captionPlan: BurnedCaptions | null = null,
   cameraOverlay: CameraOverlay | null = null,
+  layout: ExportLayout = DEFAULT_EXPORT_LAYOUT,
 ): Promise<Framer | null> {
+  const outputRatio = width / height;
+  const reshaped = Math.abs(outputRatio - sourceWidth / Math.max(1, sourceHeight)) > 0.01;
+  const fill = reshaped && layout.fit === "fill";
   const bubble = cameraOverlay && cameraOverlay.layout.enabled ? cameraOverlay : null;
   const camera = planRenders(cameraPlan) ? cameraPlan : null;
   const captions = captionPlan && captionPlan.cues.length > 0 ? captionPlan : null;
   const wallpaper =
     frame && frame.background.kind !== "none" ? await paintWallpaper(frame.background, width, height) : null;
-  if (!wallpaper && !camera && !captions && !bubble) return null;
+  if (!wallpaper && !camera && !captions && !bubble && !reshaped) return null;
   const style = wallpaper && frame ? frame.style : FULL_FRAME_STYLE;
-  const rect = wallpaper
-    ? framedRect(width, height, sourceWidth, sourceHeight, style.padding)
-    : { x: 0, y: 0, width, height };
+  // Fill: the recording takes the output's shape. Fit: its own shape, letterboxed.
+  const shapeWidth = fill ? width : sourceWidth;
+  const shapeHeight = fill ? height : sourceHeight;
+  const rect = framedRect(width, height, shapeWidth, shapeHeight, wallpaper ? style.padding : 0);
   if (wallpaper) bakeShadow(wallpaper, rect, style);
   return {
     wallpaper,
@@ -168,6 +177,7 @@ async function prepareFramer(
     rect,
     style,
     camera,
+    view: { camera, fill: fill ? { ratio: outputRatio, sourceWidth, sourceHeight } : null },
     captions,
     captionFont: captionFontFamily(),
     bubble: bubble ? { layout: bubble.layout, offsetSec: bubble.offsetSec, media: bubble.media } : null,
@@ -221,6 +231,7 @@ async function exportWithWebCodecs({
   camera = null,
   captions = null,
   webcam = null,
+  layout = DEFAULT_EXPORT_LAYOUT,
 }: ExportRequest): Promise<ExportedVideo> {
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(media) });
   try {
@@ -230,8 +241,18 @@ async function exportWithWebCodecs({
     const decodableAudio = audioTrack && (await audioTrack.canDecode()) ? audioTrack : null;
 
     const source = { width: await videoTrack.getCodedWidth(), height: await videoTrack.getCodedHeight() };
-    const { width, height } = cappedSize(source.width, source.height, maxHeight);
-    const framer = await prepareFramer(frame, width, height, source.width, source.height, camera, captions, webcam);
+    const { width, height } = outputSize(source.width, source.height, layout.aspect, maxHeight);
+    const framer = await prepareFramer(
+      frame,
+      width,
+      height,
+      source.width,
+      source.height,
+      camera,
+      captions,
+      webcam,
+      layout,
+    );
     // Webcam frames come from their own decoder, stepped along with the screen frames.
     let cameraFeed: CameraFeed | null = null;
     if (framer?.bubble) {
@@ -486,6 +507,7 @@ async function exportWithMediaRecorder({
   camera = null,
   captions = null,
   webcam = null,
+  layout = DEFAULT_EXPORT_LAYOUT,
 }: ExportRequest): Promise<ExportedVideo> {
   if (typeof MediaRecorder === "undefined") throw new Error("This browser cannot export video.");
   const url = URL.createObjectURL(media);
@@ -496,7 +518,7 @@ async function exportWithMediaRecorder({
   await waitFor(video, "loadeddata", signal);
 
   const canvas = document.createElement("canvas");
-  const size = cappedSize(video.videoWidth || 1280, video.videoHeight || 720, maxHeight);
+  const size = outputSize(video.videoWidth || 1280, video.videoHeight || 720, layout.aspect, maxHeight);
   canvas.width = size.width;
   canvas.height = size.height;
   const ctx = canvas.getContext("2d", { alpha: false });
@@ -510,6 +532,7 @@ async function exportWithMediaRecorder({
     camera,
     captions,
     webcam,
+    layout,
   );
   // Webcam: a second element kept on the take's clock (this path plays in real time).
   let cameraVideo: HTMLVideoElement | null = null;

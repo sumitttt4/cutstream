@@ -69,17 +69,16 @@ export function drawPointerOverlay(
   ctx: Ctx,
   plan: CameraPlan,
   t: number,
-  camera: CameraState,
+  view: { x: number; y: number; w: number; h: number },
   rect: { x: number; y: number; width: number; height: number },
 ): void {
   if (!plan.cursor) return;
-  const view = normalisedView(camera);
   const map = (p: { x: number; y: number }) => ({
     x: rect.x + ((p.x - view.x) / view.w) * rect.width,
     y: rect.y + ((p.y - view.y) / view.h) * rect.height,
   });
   // Cursor size follows the recording's size and the zoom, like a real pointer would.
-  const unit = (Math.min(rect.width, rect.height) / 720) * Math.max(1, camera.scale) * 0.85;
+  const unit = (Math.min(rect.width, rect.height) / 720) * Math.max(1, 1 / view.h) * 0.85;
 
   for (const ripple of ripplesAt(plan.cursor, t)) {
     const at = map(ripple);
@@ -121,4 +120,20 @@ export function drawPointerOverlay(
   ctx.lineJoin = "round";
   ctx.stroke();
   ctx.restore();
+}
+
+/** Cursor position averaged over about a second, for calm "fill" framing that follows the action. */
+export function followFocus(plan: CameraPlan | null, t: number): { x: number; y: number } | null {
+  if (!plan?.cursor) return null;
+  let x = 0;
+  let y = 0;
+  let n = 0;
+  for (let dt = -0.6; dt <= 0.6001; dt += 0.1) {
+    const point = cursorAt(plan.cursor, t + dt);
+    if (!point) continue;
+    x += point.x;
+    y += point.y;
+    n += 1;
+  }
+  return n ? { x: x / n, y: y / n } : null;
 }

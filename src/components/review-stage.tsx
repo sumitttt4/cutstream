@@ -10,7 +10,9 @@ import { cueAt, type CaptionCue, type CaptionSettings } from "@/lib/captions/cap
 import { drawCaption } from "@/lib/captions/draw-caption";
 import { bubbleRect, cameraTime, type CameraLayout } from "@/lib/camera/bubble";
 import { framedRect } from "@/lib/export/frame-layout";
-import { cameraFor, drawPointerOverlay, normalisedView, planRenders, type CameraPlan } from "@/lib/zoom/camera-plan";
+import { drawPointerOverlay, planRenders, type CameraPlan } from "@/lib/zoom/camera-plan";
+import { aspectRatio } from "@/lib/export/aspect";
+import { viewAt, viewPlanRenders, type ViewPlan } from "@/lib/export/view-plan";
 import { generatedArtDataUrl, shaderSceneDataUrl } from "@/lib/backgrounds/shader-render";
 import { NO_BACKGROUND, type BackgroundChoice } from "@/lib/backgrounds/types";
 import { useFrameStore } from "@/store/use-frame-store";
@@ -51,9 +53,14 @@ export function ReviewStage({
   }, [skipFlash]);
 
   const exporting = exportState.status === "running";
-  const preview = useFramePreview(source);
+  const geometry = useStageGeometry(source);
   const { plan: cameraPlan } = useCameraPlan();
   const zooming = planRenders(cameraPlan);
+  const viewPlan = useMemo<ViewPlan | null>(() => {
+    if (!geometry) return null;
+    const plan: ViewPlan = { camera: zooming ? cameraPlan : null, fill: geometry.fill };
+    return viewPlanRenders(plan) ? plan : null;
+  }, [geometry, zooming, cameraPlan]);
   const { cues: captionCues, showing: captionsShowing } = useCaptions();
   const captionSettings = useStudioStore((state) => state.captions);
   const captionRef = useRef<HTMLCanvasElement>(null);
@@ -63,20 +70,21 @@ export function ReviewStage({
   const cameraInfo = review?.manifest.camera;
   const showCamera = Boolean(review?.cameraUrl && cameraInfo && cameraLayout.enabled);
   const overlayRef = useRef<HTMLCanvasElement>(null);
-  // Where the recording sits in the stage: framed, or its own aspect (for zoom maths), or filling it.
-  const box: CSSProperties | undefined =
-    preview?.video ?? ((zooming || captionsShowing || showCamera) && source ? outputBox(source) : undefined);
+  // Where the recording sits in the stage, by the same geometry the exporter uses.
+  const box: CSSProperties | undefined = geometry?.box;
   useCameraSync(videoRef, cameraRef, showCamera ? (cameraInfo?.offsetSec ?? 0) : null);
-  const bubble = showCamera && source ? bubbleStyle(source, cameraLayout) : null;
-  useCameraPreview(videoRef, overlayRef, zooming ? cameraPlan : null);
+  const bubble = showCamera && geometry ? bubbleStyle(geometry.shape, cameraLayout) : null;
+  useViewPreview(videoRef, overlayRef, viewPlan, zooming ? cameraPlan : null);
   useCaptionPreview(videoRef, captionRef, captionsShowing ? captionCues : null, captionSettings);
 
   return (
     <div
       className="relative aspect-video w-full overflow-hidden rounded-panel border border-hairline bg-black [container-type:inline-size]"
-      data-framed={preview ? "" : undefined}
+      data-framed={geometry?.wallpaper ? "" : undefined}
+      data-shape={geometry?.reshaped ? "" : undefined}
     >
-      {preview ? <div aria-hidden className="absolute" style={preview.wallpaper} /> : null}
+      {geometry?.outline ? <div aria-hidden className="absolute" style={geometry.outline} /> : null}
+      {geometry?.wallpaper ? <div aria-hidden className="absolute" style={geometry.wallpaper} /> : null}
       <div
         className={box ? "absolute overflow-hidden" : "absolute inset-0"}
         style={box}
@@ -141,69 +149,81 @@ export function ReviewStage({
 }
 
 /**
- * The export framing shown live in the player: wallpaper filling the output
- * area (the source's aspect, contained in the 16:9 stage) and the video inset
- * by the same geometry the exporter uses. Null when there is no background.
+ * The export's geometry shown live in the 16:9 player: the output area (its
+ * chosen shape), the wallpaper behind it, and the box the recording fills,
+ * inset and rounded exactly as the exporter will. Null until the video size is known.
  */
-function useFramePreview(source: { width: number; height: number } | null) {
+function useStageGeometry(source: { width: number; height: number } | null) {
   const storedBackground = useFrameStore((state) => state.background);
   const pro = useLicenceStore((state) => state.plan === "pro");
   const background = pro ? storedBackground : NO_BACKGROUND;
   const style = useFrameStore((state) => state.style);
+  const layout = useFrameStore((state) => state.layout);
   const image = useWallpaperPreview(background);
 
-  if (!image || !source) return null;
-  // Output area inside the 16:9 stage (percent of the stage).
-  const stage = { width: 1600, height: 900 };
-  const out = framedRect(stage.width, stage.height, source.width, source.height, 0);
-  // Recording inside the output, in output pixels scaled to the stage.
-  const inner = framedRect(out.width, out.height, source.width, source.height, style.padding);
-  const pct = (value: number, of: number) => `${(value / of) * 100}%`;
-  const radiusPx = Math.min(inner.width, inner.height) * style.radius;
-  // The stage is a size container, so cqw keeps corners and shadow in proportion at any width.
-  const radius = `calc(${(radiusPx / stage.width) * 100} * 1cqw)`;
-  const wallpaper: CSSProperties = {
-    left: pct(out.x, stage.width),
-    top: pct(out.y, stage.height),
-    width: pct(out.width, stage.width),
-    height: pct(out.height, stage.height),
-    backgroundImage: `url(${image})`,
-    // Dithered art keeps its hard pixels; shaders are smooth.
-    imageRendering: background.kind === "shader" ? "auto" : "pixelated",
-    backgroundSize: "cover",
-    backgroundPosition: "center",
-  };
-  const video: CSSProperties = {
-    left: pct(out.x + inner.x, stage.width),
-    top: pct(out.y + inner.y, stage.height),
-    width: pct(inner.width, stage.width),
-    height: pct(inner.height, stage.height),
-    borderRadius: radius,
-    boxShadow: style.shadow ? "0 1.2cqw 3.5cqw rgba(0,0,0,0.55)" : undefined,
-  };
-  return { wallpaper, video };
-}
-
-/** The source's own aspect, contained in the 16:9 stage, as percentages. */
-function outputBox(source: { width: number; height: number }): CSSProperties {
-  const out = framedRect(1600, 900, source.width, source.height, 0);
-  return {
-    left: `${(out.x / 1600) * 100}%`,
-    top: `${(out.y / 900) * 100}%`,
-    width: `${(out.width / 1600) * 100}%`,
-    height: `${(out.height / 900) * 100}%`,
-  };
+  return useMemo(() => {
+    if (!source) return null;
+    const stage = { width: 1600, height: 900 };
+    const ratio = aspectRatio(layout.aspect, source.width, source.height);
+    const reshaped = Math.abs(ratio - source.width / source.height) > 0.01;
+    const fillShape = reshaped && layout.fit === "fill";
+    // The output area, in its own shape, contained in the stage.
+    const out = framedRect(stage.width, stage.height, ratio * 1000, 1000, 0);
+    // The recording's shape: the output's when filling, its own otherwise.
+    const shape = fillShape ? { width: ratio * 1000, height: 1000 } : { width: source.width, height: source.height };
+    const framed = image !== null;
+    const inner = framedRect(out.width, out.height, shape.width, shape.height, framed ? style.padding : 0);
+    const pct = (value: number, of: number) => `${(value / of) * 100}%`;
+    const area: CSSProperties = {
+      left: pct(out.x, stage.width),
+      top: pct(out.y, stage.height),
+      width: pct(out.width, stage.width),
+      height: pct(out.height, stage.height),
+    };
+    const radiusPx = framed ? Math.min(inner.width, inner.height) * style.radius : 0;
+    const box: CSSProperties = {
+      left: pct(out.x + inner.x, stage.width),
+      top: pct(out.y + inner.y, stage.height),
+      width: pct(inner.width, stage.width),
+      height: pct(inner.height, stage.height),
+      // The stage is a size container, so cqw keeps corners and shadow in proportion at any width.
+      borderRadius: radiusPx ? `calc(${(radiusPx / stage.width) * 100} * 1cqw)` : undefined,
+      boxShadow: framed && style.shadow ? "0 1.2cqw 3.5cqw rgba(0,0,0,0.55)" : undefined,
+    };
+    const wallpaper: CSSProperties | null = image
+      ? {
+          ...area,
+          backgroundImage: `url(${image})`,
+          // Dithered art keeps its hard pixels; shaders are smooth.
+          imageRendering: background.kind === "shader" ? "auto" : "pixelated",
+          backgroundSize: "cover",
+          backgroundPosition: "center",
+        }
+      : null;
+    // A new shape with no wallpaper: outline the output so its edges are visible.
+    const outline: CSSProperties | null =
+      reshaped && !image ? { ...area, boxShadow: "0 0 0 1px rgba(255,255,255,0.14)" } : null;
+    return {
+      box,
+      wallpaper,
+      outline,
+      reshaped,
+      shape: { width: shape.width, height: shape.height },
+      fill: fillShape ? { ratio, sourceWidth: source.width, sourceHeight: source.height } : null,
+    };
+  }, [source, layout.aspect, layout.fit, image, style.padding, style.radius, style.shadow, background.kind]);
 }
 
 /**
- * Live auto-zoom in the player: every animation frame, crops the video to the
- * camera for its current time (a CSS transform, no re-render) and draws the
- * smoothed cursor and click ripples on a canvas above it.
+ * Live view in the player: every animation frame, crops the video to the
+ * auto-zoom camera and the output shape's fill window for its current time (a
+ * CSS transform, no re-render) and draws the cursor and click ripples.
  */
-function useCameraPreview(
+function useViewPreview(
   videoRef: Ref<HTMLVideoElement | null>,
   overlayRef: Ref<HTMLCanvasElement | null>,
-  plan: CameraPlan | null,
+  plan: ViewPlan | null,
+  pointer: CameraPlan | null,
 ) {
   useEffect(() => {
     const video = videoRef.current;
@@ -215,13 +235,14 @@ function useCameraPreview(
     let raf = 0;
     const frame = () => {
       const t = video.currentTime;
-      const camera = cameraFor(plan, t);
-      const view = normalisedView(camera);
+      const view = viewAt(plan, t);
       video.style.transformOrigin = "0 0";
-      video.style.transform =
-        camera.scale > 1.0005 ? `scale(${1 / view.w}) translate(${-view.x * 100}%, ${-view.y * 100}%)` : "";
+      const whole = view.w > 0.9995 && view.h > 0.9995;
+      video.style.transform = whole
+        ? ""
+        : `scale(${1 / view.w}, ${1 / view.h}) translate(${-view.x * 100}%, ${-view.y * 100}%)`;
       const canvas = overlayRef.current;
-      if (canvas) {
+      if (canvas && pointer) {
         const rect = canvas.getBoundingClientRect();
         const dpr = Math.min(2, window.devicePixelRatio || 1);
         const width = Math.max(1, Math.round(rect.width * dpr));
@@ -233,7 +254,7 @@ function useCameraPreview(
         const ctx = canvas.getContext("2d");
         if (ctx) {
           ctx.clearRect(0, 0, width, height);
-          drawPointerOverlay(ctx, plan, t, camera, { x: 0, y: 0, width, height });
+          drawPointerOverlay(ctx, pointer, t, view, { x: 0, y: 0, width, height });
         }
       }
       raf = requestAnimationFrame(frame);
@@ -243,44 +264,7 @@ function useCameraPreview(
       cancelAnimationFrame(raf);
       video.style.transform = "";
     };
-  }, [videoRef, overlayRef, plan]);
-}
-
-/** Preview image for a background: generated scenes inline, shaders rendered once (async). */
-function useWallpaperPreview(background: BackgroundChoice): string | null {
-  const sync = useMemo(() => {
-    if (background.kind === "scene") return sceneDataUrl(background, 320, 180);
-    if (background.kind === "upload") return background.dataUrl;
-    return null;
-  }, [background]);
-  const [shader, setShader] = useState<{ key: string; url: string } | null>(null);
-  const shaderKey =
-    background.kind === "shader"
-      ? `${background.shader}:${background.seed}`
-      : background.kind === "generated"
-        ? `generated:${background.seed}`
-        : null;
-  useEffect(() => {
-    if ((background.kind !== "shader" && background.kind !== "generated") || !shaderKey) return;
-    let cancelled = false;
-    const render =
-      background.kind === "shader"
-        ? shaderSceneDataUrl(background.shader, background.seed, 640, 360)
-        : generatedArtDataUrl(background.seed, 640, 360);
-    void render.then(
-      (url) => {
-        if (!cancelled) setShader({ key: shaderKey, url });
-      },
-      () => undefined,
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [background, shaderKey]);
-  if (background.kind === "shader" || background.kind === "generated") {
-    return shader && shader.key === shaderKey ? shader.url : null;
-  }
-  return sync;
+  }, [videoRef, overlayRef, plan, pointer]);
 }
 
 /** Draws the current caption over the player each frame, with the export's own renderer. */
@@ -366,4 +350,40 @@ function useCameraSync(
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
   }, [mainRef, cameraRef, offsetSec]);
+}
+/** Preview image for a background: generated scenes inline, shaders rendered once (async). */
+function useWallpaperPreview(background: BackgroundChoice): string | null {
+  const sync = useMemo(() => {
+    if (background.kind === "scene") return sceneDataUrl(background, 320, 180);
+    if (background.kind === "upload") return background.dataUrl;
+    return null;
+  }, [background]);
+  const [shader, setShader] = useState<{ key: string; url: string } | null>(null);
+  const shaderKey =
+    background.kind === "shader"
+      ? `${background.shader}:${background.seed}`
+      : background.kind === "generated"
+        ? `generated:${background.seed}`
+        : null;
+  useEffect(() => {
+    if ((background.kind !== "shader" && background.kind !== "generated") || !shaderKey) return;
+    let cancelled = false;
+    const render =
+      background.kind === "shader"
+        ? shaderSceneDataUrl(background.shader, background.seed, 640, 360)
+        : generatedArtDataUrl(background.seed, 640, 360);
+    void render.then(
+      (url) => {
+        if (!cancelled) setShader({ key: shaderKey, url });
+      },
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [background, shaderKey]);
+  if (background.kind === "shader" || background.kind === "generated") {
+    return shader && shader.key === shaderKey ? shader.url : null;
+  }
+  return sync;
 }

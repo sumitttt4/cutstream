@@ -11,6 +11,8 @@ import { useCaptions } from "@/components/use-captions";
 import { useFrameStore } from "@/store/use-frame-store";
 import { useStudioStore } from "@/store/use-studio-store";
 import { BackgroundPicker } from "@/components/background-picker";
+import { Segmented } from "@/components/segmented";
+import { OUTPUT_ASPECTS, type FitMode, type OutputAspect } from "@/lib/export/aspect";
 import { AnimatedIcon, CopyIcon, DownloadIcon } from "@/components/ui/animated-icons";
 import { Button, buttonLinkProps } from "@/components/ui/button";
 
@@ -61,6 +63,7 @@ export function ExportPanel({ onBeforeExport }: { onBeforeExport: () => void }) 
           return pro && background.kind !== "none" ? { background, style } : null;
         })(),
         camera: cameraPlan,
+        layout: useFrameStore.getState().layout,
         webcam:
           review.camera && review.manifest.camera
             ? {
@@ -112,6 +115,7 @@ export function ExportPanel({ onBeforeExport }: { onBeforeExport: () => void }) 
   return (
     <section className="flex flex-col gap-3" aria-label="Export">
       <h2 className="flex h-8 items-center text-sm font-semibold tracking-[-0.01em]">Export</h2>
+      <FormatPicker />
       <BackgroundPicker />
       <Button
         size="lg"
@@ -207,3 +211,33 @@ function SlowExportNotice() {
 }
 
 const noopSubscribe = () => () => undefined;
+
+/** Output shape: the recording's own, or 16:9, vertical 9:16, square or 4:5, fitted or filled. */
+function FormatPicker() {
+  const layout = useFrameStore((state) => state.layout);
+  const setLayout = useFrameStore((state) => state.setLayout);
+  return (
+    <div className="flex flex-col gap-2">
+      <span id="format-label" className="text-[13px] text-muted-foreground">
+        Format
+      </span>
+      <Segmented
+        label="Format"
+        value={layout.aspect}
+        options={OUTPUT_ASPECTS}
+        onChange={(aspect) => setLayout({ aspect: aspect as OutputAspect })}
+      />
+      {layout.aspect !== "source" ? (
+        <Segmented
+          label="Framing"
+          value={layout.fit}
+          options={[
+            { id: "fill", label: "Fill, follow the action" },
+            { id: "fit", label: "Fit the whole screen" },
+          ]}
+          onChange={(fit) => setLayout({ fit: fit as FitMode })}
+        />
+      ) : null}
+    </div>
+  );
+}
