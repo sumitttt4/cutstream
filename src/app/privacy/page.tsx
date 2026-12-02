@@ -26,39 +26,33 @@ export default function PrivacyPage() {
       </LegalSection>
 
       <LegalSection title="What we store">
-        <p>Recording and editing need no account. If you buy Pro or sign in to export, we keep:</p>
-        <ul>
-          <li>
-            <strong>Account:</strong> your name, email address and profile picture from the sign-in provider you choose
-            (Google or GitHub).
-          </li>
-          <li>
-            <strong>Plan:</strong> whether you have Pro, and the order reference from our payment provider.
-          </li>
-          <li>
-            <strong>Export count:</strong> the date of each export, so free limits work. Never the video itself.
-          </li>
-        </ul>
-        <p>We use one session cookie to keep you signed in. We do not use advertising or analytics cookies.</p>
+        <p>
+          Nothing about you. CutStream has no accounts, and recording, editing and exporting work without sending us any
+          data.
+        </p>
+        <p>
+          If you activate a Pro licence, your browser sends the licence key and a label such as &ldquo;Chrome on
+          macOS&rdquo; to our server, which checks it with Polar. The key and activation ID are then kept in this
+          browser&apos;s local storage and rechecked about once a day. We don&apos;t keep a copy of the check.
+        </p>
+        <p>We set no cookies and use no advertising or analytics trackers.</p>
       </LegalSection>
 
       <LegalSection title="Who else processes data">
         <ul>
           <li>
-            <strong>Polar</strong> is our merchant of record: it handles checkout, payment details, tax and receipts. We
-            never see your card.
+            <strong>Polar</strong> is our merchant of record. It handles checkout, payment details, tax, receipts and
+            licence keys, under its own privacy policy. We never see your card.
           </li>
-          <li>
-            <strong>Google or GitHub</strong> confirm who you are when you sign in.
-          </li>
-          <li>Our hosting and database providers store the account records above.</li>
+          <li>Our hosting provider serves the site and briefly logs requests (such as IP addresses) for security.</li>
         </ul>
       </LegalSection>
 
       <LegalSection title="Your choices">
         <p>
-          You can ask us to export or delete your account data at any time by emailing {CONTACT_EMAIL}. Deleting your
-          account does not affect recordings, which only ever lived in your browser.
+          Deactivate Pro in the studio to remove the key from this browser and free its slot. Clearing this site&apos;s
+          browser data removes everything CutStream stored on your device. For anything held by Polar, such as your
+          purchase record, email {CONTACT_EMAIL} or use Polar&apos;s customer portal.
         </p>
       </LegalSection>
     </LegalPage>

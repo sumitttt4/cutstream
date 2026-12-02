@@ -7,7 +7,6 @@ import reviewShot from "@/assets/landing/review.jpg";
 import rulesShot from "@/assets/landing/rules.jpg";
 import timelineShot from "@/assets/landing/timeline.jpg";
 import { WaveformShader } from "@/components/landing/waveform-shader";
-import { FREE_EXPORTS, FREE_MAX_HEIGHT } from "@/lib/billing/quota";
 import { LEGAL_LINKS } from "@/components/legal-page";
 import { buttonLinkProps } from "@/components/ui/button";
 
@@ -125,7 +124,7 @@ const STORAGE = [
 const FAQ = [
   {
     q: "Does anything get uploaded?",
-    a: "No. Capture, detection, editing and export all run in your browser, and your takes are stored in the browser's private file system. An account only exists to count exports.",
+    a: "No. Capture, detection, editing and export all run in your browser, and your takes are stored in the browser's private file system. There are no accounts.",
   },
   {
     q: "Which browsers does it work in?",
@@ -133,11 +132,11 @@ const FAQ = [
   },
   {
     q: "What do I get for free?",
-    a: `Recording, live cutting, the full review timeline and EDL downloads, with no account. Sign in to export: your first ${FREE_EXPORTS} trimmed videos are free, at up to ${FREE_MAX_HEIGHT}p.`,
+    a: "Recording, manual cuts while you record (Cut last 5 s, Manual cut), the full review timeline, and unlimited exports at full resolution. No account, no watermark.",
   },
   {
     q: "Is Pro a subscription?",
-    a: "No. Pro is a single payment for unlimited exports at full resolution. There is nothing to cancel.",
+    a: "No. Pro is a one-time licence: auto-cut for silence and idle screens, auto threshold and export backgrounds. Activate it with your licence key; there is nothing to cancel.",
   },
   {
     q: "What happens if my tab crashes mid-take?",
@@ -250,7 +249,7 @@ function Hero() {
           Try the live demo
           <ArrowRight size={16} aria-hidden />
         </Link>
-        <p className="text-sm text-muted-foreground">Free to record and edit. No account until you export.</p>
+        <p className="text-sm text-muted-foreground">Free to record, cut by hand and export, with no account. Auto-cut comes with a one-time Pro licence.</p>
       </div>
     </section>
   );

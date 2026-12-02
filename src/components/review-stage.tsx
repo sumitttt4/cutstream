@@ -5,7 +5,9 @@ import type { RefObject } from "react";
 import { cancelActiveExport } from "@/components/export-panel";
 import { sceneDataUrl } from "@/lib/backgrounds/wallpaper-canvas";
 import { framedRect } from "@/lib/export/frame-layout";
+import { NO_BACKGROUND } from "@/lib/backgrounds/types";
 import { useFrameStore } from "@/store/use-frame-store";
+import { useLicenceStore } from "@/store/use-licence-store";
 import { useStudioStore } from "@/store/use-studio-store";
 import type { CutReason } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -96,7 +98,9 @@ export function ReviewStage({
  * by the same geometry the exporter uses. Null when there is no background.
  */
 function useFramePreview(source: { width: number; height: number } | null) {
-  const background = useFrameStore((state) => state.background);
+  const storedBackground = useFrameStore((state) => state.background);
+  const pro = useLicenceStore((state) => state.plan === "pro");
+  const background = pro ? storedBackground : NO_BACKGROUND;
   const style = useFrameStore((state) => state.style);
   const image = useMemo(() => {
     if (background.kind === "scene") return sceneDataUrl(background, 320, 180);

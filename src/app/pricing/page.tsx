@@ -4,47 +4,47 @@ import { LEGAL_LINKS } from "@/components/legal-page";
 import { REFUND_DAYS } from "@/lib/site";
 import { Check } from "lucide-react";
 import { PricingCta } from "@/components/pricing-cta";
-import { PRO_PRICE_LABEL } from "@/lib/billing/client";
-import { FREE_EXPORTS, FREE_MAX_HEIGHT } from "@/lib/billing/quota";
+import { PRO_PRICE_LABEL } from "@/lib/licence/client";
 import { buttonLinkProps } from "@/components/ui/button";
 
 export const metadata: Metadata = {
   title: "Pricing · CutStream",
-  description: "Free forever to record and edit. Pay once for unlimited exports.",
+  description: "Free to record, edit and export. A one-time Pro licence adds auto-cut and premium tools.",
 };
 
 const FREE = [
-  "Record your screen + mic, or the live demo",
-  "Live silence and idle-screen cutting",
-  "Full review timeline: trim, zoom, undo",
-  `${FREE_EXPORTS} trimmed exports at up to ${FREE_MAX_HEIGHT}p`,
+  "Record your screen + mic, or try the live demo",
+  "Cut by hand while you record: Cut last 5 s, Manual cut",
+  "Full review timeline: Cut here, trim, zoom, undo",
+  "Unlimited exports at full resolution, no watermark",
   "EDL and raw-take downloads",
-  "Everything runs and stays in your browser",
+  "No account. Everything stays in your browser",
 ];
 
 const PRO = [
   "Everything in Free",
-  "Unlimited trimmed exports",
-  "Full resolution: 1080p and 4K",
-  "Every future offline feature",
+  "Auto-cut silence and idle screens, live while you record",
+  "Tunable rules and auto threshold for each take",
+  "Export backgrounds: dithered scenes or your own image",
+  "Every future Pro feature",
 ];
 
 const FAQ = [
   {
     q: "Is it really one payment?",
-    a: "Yes. Pay once and Pro is yours for good. There is no subscription to cancel.",
+    a: "Yes. Pro is a one-time licence, not a subscription. Pay once and it's yours, including future updates.",
   },
   {
-    q: "What counts as an export?",
-    a: `Each finished trimmed video. Cancelled or failed exports don't count, and the EDL and raw-take downloads are always free. Free accounts get ${FREE_EXPORTS} in total.`,
+    q: "How do I activate Pro?",
+    a: "After checkout you get a licence key by email. In the studio, choose Get Pro and paste it. Use it in up to 3 browsers, and move it by deactivating one.",
   },
   {
     q: "Where do my recordings go?",
-    a: "Nowhere. Recording, cutting and rendering all happen in your browser. We only store your account, your plan and how many exports you've made.",
+    a: "Nowhere. Recording, cutting and rendering all happen in your browser. There are no accounts; activating Pro only checks your key.",
   },
   {
     q: "Who handles payment?",
-    a: "Polar, our merchant of record. It processes the payment and takes care of sales tax, VAT and invoices; you can find your receipt in the account menu under Manage purchase.",
+    a: "Polar, our merchant of record. It processes the payment and handles sales tax, VAT and invoices. Your receipt and key are in Polar's customer portal.",
   },
 ];
 
@@ -64,11 +64,12 @@ export default function PricingPage() {
 
         <section className="flex flex-col gap-3 text-center">
           <h1 className="text-balance text-3xl font-bold tracking-[-0.03em] sm:text-5xl">
-            Free forever to record and edit.
-            <br className="hidden sm:block" /> Pay once for unlimited exports.
+            Free to record, edit and export.
+            <br className="hidden sm:block" /> Pay once for auto-cut.
           </h1>
           <p className="mx-auto max-w-xl text-pretty text-sm leading-6 text-muted-foreground sm:text-base">
-            CutStream cuts silence and frozen screens while you record. No subscription: Pro is a single payment.
+            Exports are unlimited on every plan. Pro is a one-time licence that cuts silence and frozen screens for you
+            while you record.
           </p>
         </section>
 
@@ -77,7 +78,7 @@ export default function PricingPage() {
             <div className="flex flex-col gap-1">
               <h2 className="text-lg font-bold">Free</h2>
               <p className="font-num text-3xl font-semibold tabular-nums">$0</p>
-              <p className="text-sm text-muted-foreground">Forever. Sign in only when you export.</p>
+              <p className="text-sm text-muted-foreground">Forever. No account, no watermark.</p>
             </div>
             <PlanList items={FREE} />
             <Link href="/studio" {...buttonLinkProps("outline", "lg", "mt-auto w-full")}>
@@ -90,9 +91,9 @@ export default function PricingPage() {
               Pay once
             </span>
             <div className="flex flex-col gap-1">
-              <h2 className="text-lg font-bold">Pro · Lifetime</h2>
+              <h2 className="text-lg font-bold">Pro licence</h2>
               <p className="font-num text-3xl font-semibold tabular-nums">{PRO_PRICE_LABEL}</p>
-              <p className="text-sm text-muted-foreground">One payment. Yours for good.</p>
+              <p className="text-sm text-muted-foreground">One payment. Up to 3 browsers.</p>
             </div>
             <PlanList items={PRO} accent />
             <div className="mt-auto">

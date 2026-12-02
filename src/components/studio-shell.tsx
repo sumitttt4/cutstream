@@ -15,6 +15,8 @@ import { deleteSession, listSessions, loadSession } from "@/lib/storage/opfs-sto
 import type { ActiveCapture, SessionManifest } from "@/lib/types";
 import { useStudioStore } from "@/store/use-studio-store";
 import { Button } from "@/components/ui/button";
+import { autoCutAllowed } from "@/lib/licence/plan";
+import { bootLicence, useLicenceStore } from "@/store/use-licence-store";
 
 export function StudioShell() {
   const phase = useStudioStore((state) => state.phase);
@@ -198,14 +200,14 @@ export function StudioShell() {
     const recording = recordingRef.current;
     if (!recording) return;
     recording.markRetake();
-    setLive(recording.snapshot(useStudioStore.getState().rules));
+    setLive(recording.snapshot(useStudioStore.getState().rules, liveAutoCut()));
   }, [setLive]);
 
   const toggleManual = useCallback(() => {
     const recording = recordingRef.current;
     if (!recording) return;
     recording.toggleManual();
-    setLive(recording.snapshot(useStudioStore.getState().rules));
+    setLive(recording.snapshot(useStudioStore.getState().rules, liveAutoCut()));
   }, [setLive]);
 
   const recover = useCallback(
@@ -223,6 +225,9 @@ export function StudioShell() {
     },
     [openReview, setError],
   );
+
+  // Load this browser's Pro licence (and recheck it once a day).
+  useEffect(() => bootLicence(), []);
 
   // Offer the newest saved session on load.
   useEffect(() => {
@@ -271,7 +276,7 @@ export function StudioShell() {
     if (phase !== "recording") return;
     const tick = () => {
       const recording = recordingRef.current;
-      if (recording) setLive(recording.snapshot(rules));
+      if (recording) setLive(recording.snapshot(rules, liveAutoCut()));
     };
     tick();
     const id = window.setInterval(tick, 250);
@@ -416,4 +421,9 @@ function readDebugDuringRender() {
 
 function readIsolationDuringRender() {
   return "Checking isolation";
+}
+
+/** Whether live auto-cut applies right now: Pro, or the scripted demo. */
+function liveAutoCut(): boolean {
+  return autoCutAllowed(useLicenceStore.getState().plan, useStudioStore.getState().source);
 }

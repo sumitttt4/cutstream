@@ -13,7 +13,7 @@ export default function TermsPage() {
   return (
     <LegalPage
       title="Terms"
-      intro="The short version: use CutStream for anything legal, your recordings are yours, and Pro is a one-time purchase."
+      intro="The short version: use CutStream for anything legal, your recordings are yours, and Pro is a one-time licence."
     >
       <LegalSection title="Using CutStream">
         <p>
@@ -32,9 +32,10 @@ export default function TermsPage() {
 
       <LegalSection title="Pro licence">
         <p>
-          Pro is a single payment, not a subscription. It gives one person unlimited exports at full resolution for as
-          long as CutStream is offered, including future updates to the web app. It is personal to you: please
-          don&apos;t share your account or licence.
+          The free version includes recording, manual editing and unlimited exports. Pro is a one-time licence, not a
+          subscription: it unlocks automatic cutting and the other Pro features for one person, in up to 3 browsers at a
+          time, for as long as CutStream is offered, including future updates to the web app. Don&apos;t share or resell
+          your key.
         </p>
         <p>
           Purchases are processed by Polar, our merchant of record, whose terms also apply at checkout. See the{" "}
@@ -47,7 +48,7 @@ export default function TermsPage() {
 
       <LegalSection title="Fair use">
         <p>
-          Don&apos;t try to get around export limits, resell access, or interfere with the service. We may suspend
+          Don&apos;t try to get around licence checks, resell access, or interfere with the service. We may suspend
           access that breaks these terms, and will refund unused Pro purchases if we do so without cause.
         </p>
       </LegalSection>

@@ -10,7 +10,7 @@ export interface RecordingSession {
   readonly id: string;
   /** False when OPFS is unavailable and the take lives in memory only. */
   readonly persistent: boolean;
-  snapshot: (rules: DetectorRules) => LiveSnapshot;
+  snapshot: (rules: DetectorRules, autoCut?: boolean) => LiveSnapshot;
   markRetake: () => void;
   toggleManual: () => void;
   /** Stops capture-side work, writes the final manifest, and returns the take. */
@@ -74,9 +74,9 @@ export async function startRecordingSession(
   return {
     id,
     persistent: writer !== null && recorder.persisted(),
-    snapshot(currentRules) {
+    snapshot(currentRules, autoCut = true) {
       latestRules = currentRules;
-      return detector.snapshot(currentRules);
+      return detector.snapshot(currentRules, [], autoCut);
     },
     markRetake: () => detector.markRetake(),
     toggleManual: () => {

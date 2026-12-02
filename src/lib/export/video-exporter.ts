@@ -19,7 +19,7 @@ import {
 } from "mediabunny";
 import type { BackgroundChoice } from "@/lib/backgrounds/types";
 import { bakeShadow, composeFrame, context2d, makeCanvas, paintWallpaper } from "@/lib/backgrounds/wallpaper-canvas";
-import { cappedSize } from "@/lib/billing/quota";
+import { cappedSize } from "@/lib/export/output-size";
 import { framedRect, type FrameStyle, type Rect } from "@/lib/export/frame-layout";
 import type { KeptSpan } from "@/lib/types";
 
