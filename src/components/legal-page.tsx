@@ -6,6 +6,7 @@ import { LogoMark } from "@/components/logo";
 export const LEGAL_LINKS = [
   { label: "Privacy", href: "/privacy" },
   { label: "Terms", href: "/terms" },
+  { label: "Refunds", href: "/refunds" },
 ] as const;
 
 /** Shared frame for the privacy and terms pages: plain, readable prose. */

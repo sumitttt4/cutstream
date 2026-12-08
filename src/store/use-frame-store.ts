@@ -30,7 +30,13 @@ interface FrameState {
   /** GIF frame rate and size. */
   gif: GifSettings;
   setGif: (gif: Partial<GifSettings>) => void;
+  /** Wanted export height (720, 1080 or 2160); the plan caps it (free: 720). */
+  resolution: ExportResolution;
+  setResolution: (resolution: ExportResolution) => void;
 }
+
+export const EXPORT_RESOLUTIONS = [720, 1080, 2160] as const;
+export type ExportResolution = (typeof EXPORT_RESOLUTIONS)[number];
 
 /** Browser storage that never throws (private mode, quota): the choice just isn't remembered. */
 const safeStorage: StateStorage = {
@@ -95,7 +101,18 @@ export const useFrameStore = create<FrameState>()(
       setLayout: (layout) => set({ layout: { ...get().layout, ...layout } }),
       gif: DEFAULT_GIF,
       setGif: (gif) => set({ gif: { ...get().gif, ...gif } }),
+      resolution: 1080,
+      setResolution: (resolution) => set({ resolution }),
     }),
-    { name: "cutstream-frame", version: 1, storage: createJSONStorage(() => safeStorage) },
+    {
+      name: "cutstream-frame",
+      version: 2,
+      storage: createJSONStorage(() => safeStorage),
+      // Version 1 had no window frame or tilt: fill new style fields from the defaults.
+      migrate: (persisted) => {
+        const state = (persisted ?? {}) as Partial<FrameState>;
+        return { ...state, style: { ...DEFAULT_FRAME, ...state.style } } as FrameState;
+      },
+    },
   ),
 );

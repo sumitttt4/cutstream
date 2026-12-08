@@ -1,25 +1,78 @@
 {
   "manifest_version": 3,
-  "name": "CutStream: auto-zoom for tab recordings",
+  "name": "CutStream: auto-zoom and recording HUD",
   "short_name": "CutStream",
-  "version": "0.1.0",
-  "description": "Adds auto-zoom on clicks and typing, a smooth cursor and shortcut overlays to Chrome tabs you record in CutStream.",
+  "version": "0.2.0",
+  "description": "Auto-zoom on clicks, a smooth cursor and a recording HUD (timer, live cut state, retake and stop hotkeys) for takes you record in CutStream.",
   "minimum_chrome_version": "116",
-  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
-  "action": { "default_title": "CutStream", "default_popup": "popup.html", "default_icon": { "16": "icons/16.png", "32": "icons/32.png" } },
-  "background": { "service_worker": "src/service-worker.js", "type": "module" },
-  "permissions": ["storage", "scripting", "tabs"],
-  "host_permissions": ["<all_urls>"],
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "action": {
+    "default_title": "CutStream",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png"
+    }
+  },
+  "background": {
+    "service_worker": "src/service-worker.js",
+    "type": "module"
+  },
+  "permissions": [
+    "storage",
+    "scripting",
+    "tabs"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "commands": {
+    "retake": {
+      "suggested_key": {
+        "default": "Alt+Shift+X"
+      },
+      "description": "Retake: cut the last 5 seconds"
+    },
+    "pause": {
+      "suggested_key": {
+        "default": "Alt+Shift+P"
+      },
+      "description": "Pause or resume the recording"
+    },
+    "stop": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
+      "description": "Stop and open the review"
+    }
+  },
   "content_scripts": [
     {
-      "matches": ["http://*/*", "https://*/*"],
-      "js": ["src/tracker.js"],
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "src/tracker.js"
+      ],
       "run_at": "document_start",
       "all_frames": false
     },
     {
-      "matches": ["http://localhost/*", "http://127.0.0.1/*", "https://cutstream.app/*", "https://*.cutstream.app/*"],
-      "js": ["src/bridge.js"],
+      "matches": [
+        "http://localhost/*",
+        "http://127.0.0.1/*",
+        "https://cutstream.app/*",
+        "https://*.cutstream.app/*"
+      ],
+      "js": [
+        "src/bridge.js"
+      ],
       "run_at": "document_start",
       "all_frames": false
     }

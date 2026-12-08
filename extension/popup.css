@@ -67,5 +67,21 @@ input {
   color: var(--ink);
   font: 12px Inter, ui-sans-serif, system-ui, sans-serif;
 }
+.hud { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.hud[hidden] { display: none; }
+.hud-row { display: flex; align-items: center; gap: 8px; }
+.rec-dot { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 8px #ef4444; }
+.timer { font: 600 20px Inter, ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.chip { margin-left: auto; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.chip[data-status="silence"], .chip[data-status="idle"] { color: var(--amber); border-color: rgba(255, 196, 61, 0.4); background: rgba(255, 196, 61, 0.08); }
+.chip[data-status="manual"] { color: #f472b6; border-color: rgba(244, 114, 182, 0.4); }
+.hud-cut { margin: 0; color: var(--muted); font: 12px Inter, ui-sans-serif, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.hud-buttons { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 6px; }
+.hud-buttons button { padding: 0 8px; }
+button.stop { background: #dc2626; border-color: transparent; color: #fff; }
+@media (hover: hover) and (pointer: fine) { button.stop:hover { background: #e03a3a; } }
+.hud-keys { margin: 0; color: var(--muted); font-size: 12px; }
+kbd { font: 11px Inter, ui-sans-serif, system-ui, sans-serif; padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; }
+body[data-recording] .lead, body[data-recording] .steps { display: none; }
 .privacy { margin: 0; font-size: 12px; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { button { transition: background-color 150ms ease; } button:active { transform: none; } }

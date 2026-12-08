@@ -1,5 +1,6 @@
 "use client";
 
+import { EXTENSION_URL } from "@/lib/site";
 import { RangeSlider } from "@/components/range-slider";
 import { Button } from "@/components/ui/button";
 import { useCameraPlan } from "@/components/use-camera-plan";
@@ -8,7 +9,6 @@ import { DEFAULT_ZOOM, ZOOM_SCALE_LIMITS } from "@/lib/zoom/zoom-planner";
 import { useStudioStore } from "@/store/use-studio-store";
 
 /** Where people get the browser extension (Chrome Web Store listing). */
-const EXTENSION_URL = process.env.NEXT_PUBLIC_EXTENSION_URL || "";
 
 /**
  * Auto-zoom for tab recordings made with the CutStream extension: zooms on

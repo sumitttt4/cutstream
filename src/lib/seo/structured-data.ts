@@ -13,7 +13,14 @@ export interface QA {
 
 type JsonLd = Record<string, unknown>;
 
-export function softwareApplication(url = SITE_URL): JsonLd {
+/** Pro's price as a number for schema.org ("$9" → "9"); null when it isn't a plain price. */
+export function priceNumber(label: string): string | null {
+  const match = /^\s*\$?\s*(\d+(?:\.\d{1,2})?)\s*$/.exec(label);
+  return match ? match[1] : null;
+}
+
+export function softwareApplication(url = SITE_URL, proPriceLabel = ""): JsonLd {
+  const proPrice = priceNumber(proPriceLabel);
   return {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
@@ -32,15 +39,28 @@ export function softwareApplication(url = SITE_URL): JsonLd {
       "Live silence and idle-screen cutting while you record",
       "Manual cuts and pause while recording: Cut last 5 s, Manual cut, Pause",
       "Review timeline with trim, zoom, undo and redo",
-      "Unlimited MP4, WebM and GIF export with WebCodecs, no watermark",
+      "Unlimited 720p MP4, WebM and GIF export with WebCodecs; Pro removes the watermark and adds 1080p and 4K",
       "Vertical, square and 4:5 formats, crop, blur areas and speed-up sections",
       "Edit decision list (EDL) export",
-      "Dithered and shader export backgrounds",
+      "Studio backdrops, macOS-style window frame and 3D tilt on click zooms",
       "On-device captions with SRT and VTT export",
       "Auto-zoom on clicks and typing with a smooth cursor and shortcut overlays, via the Chrome extension",
       "Recordings never leave the browser",
     ],
-    offers: { "@type": "Offer", price: "0", priceCurrency: "USD", url: `${url}/studio` },
+    offers: [
+      { "@type": "Offer", name: "Free", price: "0", priceCurrency: "USD", url: `${url}/studio` },
+      ...(proPrice
+        ? [
+            {
+              "@type": "Offer",
+              name: "Pro lifetime licence",
+              price: proPrice,
+              priceCurrency: "USD",
+              url: `${url}/pricing`,
+            },
+          ]
+        : []),
+    ],
     publisher: { "@type": "Organization", name: SITE_NAME, url },
   };
 }

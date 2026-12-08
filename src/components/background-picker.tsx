@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ProTag } from "@/components/licence-dialog";
 import { RangeSlider } from "@/components/range-slider";
 import { PlusIcon, RefreshIcon, UploadIcon } from "@/components/ui/animated-icons";
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,9 @@ import { SHADER_SCENES, type ShaderSceneKind } from "@/lib/backgrounds/shader-sc
 import { NO_BACKGROUND } from "@/lib/backgrounds/types";
 import { ditherUpload, sceneDataUrl } from "@/lib/backgrounds/wallpaper-canvas";
 import { DEFAULT_FRAME, FRAME_LIMITS } from "@/lib/export/frame-layout";
+import { customBackgroundAllowed, tiltAllowed } from "@/lib/licence/plan";
 import { useFrameStore } from "@/store/use-frame-store";
+import { useLicenceStore } from "@/store/use-licence-store";
 import { useStudioStore } from "@/store/use-studio-store";
 
 /** Seed for swatches of scenes that are not selected, so the grid is stable. */
@@ -38,6 +41,11 @@ export function BackgroundPicker() {
   const setError = useStudioStore((state) => state.setError);
   const fileRef = useRef<HTMLInputElement>(null);
   const [reading, setReading] = useState(false);
+  const plan = useLicenceStore((state) => state.plan);
+  const openLicence = useLicenceStore((state) => state.openDialog);
+  const source = useStudioStore((state) => state.review?.manifest.source ?? state.source);
+  const uploadsAllowed = customBackgroundAllowed(plan);
+  const tiltOk = tiltAllowed(plan, source);
 
   const selectedShader = background.kind === "shader" ? background.shader : null;
   const shaderThumbs = useShaderThumbs(selectedShader, background.kind === "shader" ? background.seed : null);
@@ -123,7 +131,13 @@ export function BackgroundPicker() {
         <Swatch
           label={reading ? "Reading…" : upload ? "Your image" : "Upload"}
           checked={background.kind === "upload"}
-          onSelect={() => (upload ? setBackground(upload) : fileRef.current?.click())}
+          onSelect={() =>
+            !uploadsAllowed
+              ? openLicence(true, "Your own background images are part of Pro.")
+              : upload
+                ? setBackground(upload)
+                : fileRef.current?.click()
+          }
         >
           {upload ? (
             // eslint-disable-next-line @next/next/no-img-element -- local dithered upload
@@ -195,7 +209,7 @@ export function BackgroundPicker() {
         onChange={(event) => void onFile(event.target.files?.[0])}
       />
       <p className="text-xs leading-5 text-muted-foreground">
-        Your recording sits on the wallpaper in the exported video. Uploads are dithered to match and stay in this
+        Your recording sits on the wallpaper in the exported video. Uploads (Pro) are dithered to match and stay in this
         browser. Shaders by Paper (paper.design).
       </p>
 
@@ -227,25 +241,52 @@ export function BackgroundPicker() {
             onChange={(radius) => setStyle({ radius })}
             onReset={() => setStyle({ radius: DEFAULT_FRAME.radius })}
           />
-          <Button
-            size="lg"
-            variant={style.shadow ? "outline" : "ghost"}
-            role="switch"
-            aria-checked={style.shadow}
-            onClick={() => setStyle({ shadow: !style.shadow })}
-            className={`justify-between px-3 text-sm font-medium ${style.shadow ? "text-ink" : "text-muted-foreground"}`}
-          >
-            Shadow
-            <span
-              className={`h-2 w-2 rounded-full transition-colors duration-150 ${
-                style.shadow ? "bg-primary shadow-[0_0_8px_var(--primary)]" : "bg-white/20"
-              }`}
-              aria-hidden
-            />
-          </Button>
+          <FrameToggle label="Shadow" on={style.shadow} onToggle={() => setStyle({ shadow: !style.shadow })} />
+          <FrameToggle label="Window frame" on={style.chrome} onToggle={() => setStyle({ chrome: !style.chrome })} />
+          <FrameToggle
+            label="3D tilt on zooms"
+            on={style.tilt && tiltOk}
+            pro={!tiltOk}
+            onToggle={() => (tiltOk ? setStyle({ tilt: !style.tilt }) : openLicence(true, "3D tilt is part of Pro."))}
+          />
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** On/off row for a framing option, with a Pro tag when it's locked. */
+function FrameToggle({
+  label,
+  on,
+  pro = false,
+  onToggle,
+}: {
+  label: string;
+  on: boolean;
+  pro?: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <Button
+      size="lg"
+      variant={on ? "outline" : "ghost"}
+      role="switch"
+      aria-checked={on}
+      onClick={onToggle}
+      className={`justify-between px-3 text-sm font-medium ${on ? "text-ink" : "text-muted-foreground"}`}
+    >
+      <span className="flex items-center gap-2">
+        {label}
+        {pro ? <ProTag /> : null}
+      </span>
+      <span
+        className={`h-2 w-2 rounded-full transition-colors duration-150 ${
+          on ? "bg-primary shadow-[0_0_8px_var(--primary)]" : "bg-white/20"
+        }`}
+        aria-hidden
+      />
+    </Button>
   );
 }
 

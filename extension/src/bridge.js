@@ -28,6 +28,10 @@
     if (type === "hello") toPage({ type: "ready", version });
     else if (type === "subscribe" && typeof handle === "string") ensurePort().postMessage({ type: "subscribe", handle });
     else if (type === "unsubscribe") port?.postMessage({ type: "unsubscribe" });
+    else if (type === "hud" && event.data.state && typeof event.data.state === "object")
+      ensurePort().postMessage({ type: "hud", state: event.data.state });
+    else if (type === "hud-toast" && typeof event.data.text === "string")
+      ensurePort().postMessage({ type: "hud-toast", text: event.data.text.slice(0, 60) });
   });
 
   toPage({ type: "ready", version });

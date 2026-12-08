@@ -35,6 +35,8 @@ export async function exportGif(
     webcam = null,
     layout = DEFAULT_EXPORT_LAYOUT,
     edits = null,
+    watermark = false,
+    tilt = false,
   }: ExportRequest,
   settings: GifSettings,
 ): Promise<ExportedGif> {
@@ -61,6 +63,8 @@ export async function exportGif(
       webcam,
       layout,
       edits,
+      watermark,
+      tilt,
       always: true,
     });
     if (!framer) throw new Error("Could not prepare the GIF canvas.");

@@ -1,14 +1,15 @@
 import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
-import { Download, HardDrive, Plus, Scissors, ShieldCheck, Video } from "lucide-react";
+import { Check, Download, HardDrive, Minus, Plus, Scissors, ShieldCheck, Video } from "lucide-react";
 import exportShot from "@/assets/landing/export.jpg";
+import framedShot from "@/assets/landing/framed-export.jpg";
 import recordingShot from "@/assets/landing/recording.jpg";
 import reviewShot from "@/assets/landing/review.jpg";
-import rulesShot from "@/assets/landing/rules.jpg";
-import timelineShot from "@/assets/landing/timeline.jpg";
 import { JsonLd } from "@/components/json-ld";
 import { WaveformShader } from "@/components/landing/waveform-shader";
-import { LICENSE_NAME, SOURCE_URL, SPONSOR_URL } from "@/lib/site";
+import { EXTENSION_URL, REFUND_DAYS, SOURCE_URL } from "@/lib/site";
+import { PRO_PRICE_LABEL, PRO_REGULAR_PRICE_LABEL } from "@/lib/licence/client";
+import { FREE_INCLUDES, PRICING_FAQ, PRO_INCLUDES } from "@/lib/licence/offer";
 import { faqPage, howTo, organization, softwareApplication, webSite } from "@/lib/seo/structured-data";
 import { LEGAL_LINKS } from "@/components/legal-page";
 import { buttonLinkProps } from "@/components/ui/button";
@@ -24,11 +25,11 @@ import { LogoMark } from "@/components/logo";
 
 const RAIL = [
   "Live silence cuts",
-  "Idle-screen detection",
-  "Retake hotkey",
-  "Drag-to-trim",
-  "Filmstrip timeline",
-  "WebCodecs export",
+  "Idle-screen trims",
+  "X retake hotkey",
+  "Click auto-zoom",
+  "Studio backdrops",
+  "Local MP4 export",
 ];
 
 interface Feature {
@@ -45,11 +46,11 @@ interface Feature {
 
 const FEATURES: Feature[] = [
   {
-    meta: "While you record",
-    title: "Cuts happen while you talk.",
-    body: "A loudness meter and a screen-change detector run as you record. Pauses become silence cuts, frozen screens become idle cuts, and the strip fills in live.",
+    meta: "Real-time auto-cut",
+    title: "Dead air is gone before you hit stop.",
+    body: "A loudness meter and a screen-change detector run while you record. Pauses become silence cuts and frozen screens become idle cuts, while typing and clicking in silence are kept. Fumbled a line? Press X.",
     keys: [
-      ["X", "cut last 5 s"],
+      ["X", "retake, -5 s"],
       ["M", "manual cut"],
       ["Esc", "stop"],
     ],
@@ -58,38 +59,38 @@ const FEATURES: Feature[] = [
     fit: "bottom",
   },
   {
-    meta: "When you stop",
-    title: "A timeline that's already trimmed.",
-    body: "Stop opens a multitrack timeline with every cut in place: filmstrip, level-meter waveform, zoom down to frames. Drag a cut's edge to trim it, or nudge it by a frame.",
+    meta: "Click zoom and smooth cursor",
+    title: "The camera follows your clicks.",
+    body: "With the Chrome extension, every click and burst of typing in the recorded tab becomes a smooth zoom, and the cursor glides on a spring instead of jittering. Remove or deepen any zoom in review.",
     keys: [
-      ["E", "select edge"],
-      ["⌥ ← →", "nudge"],
-      ["[ ]", "jump cuts"],
+      ["Click", "zoom in"],
+      ["⌘ K", "shortcut overlay"],
     ],
-    image: timelineShot,
-    alt: "The CutStream timeline with Cuts, Take and Audio lanes, coloured cut clips, a filmstrip and a selected trim edge.",
+    image: reviewShot,
+    alt: "The CutStream review screen with the take zoomed in on the code being typed, framed on a dithered ocean background.",
     fit: "cover",
   },
   {
-    meta: "After the fact",
-    title: "Change your mind, not your take.",
-    body: "Thresholds, padding and minimum lengths re-cut the whole take instantly from saved signals. Nothing is re-recorded or re-encoded, and every change can be undone.",
+    meta: "Backdrops, frames and formats",
+    title: "Launch-ready framing in one click.",
+    body: "Put the take on a studio backdrop with padding, rounded corners, a soft shadow and an optional macOS-style window frame. Switch between 16:9, 9:16 and 1:1, and tilt toward your clicks in 3D with Pro.",
     keys: [
-      ["Auto", "threshold"],
-      ["⌘ Z", "undo"],
+      ["16:9", "X, YouTube"],
+      ["9:16", "Reels, Shorts"],
+      ["1:1", "feeds"],
     ],
-    image: rulesShot,
-    alt: "The rules sidebar with Silence and Idle toggles and sliders for threshold, hysteresis, minimum silence, minimum sound and padding.",
-    fit: "contain",
+    image: framedShot,
+    alt: "A frame of a CutStream export: the recording in a macOS-style window on a dithered ocean backdrop, tilted toward the zoomed-in code, with a caption and the free plan's Made with CutStream pill.",
+    fit: "cover",
   },
   {
-    meta: "In your browser",
-    title: "Export only what you kept.",
-    body: "WebCodecs renders just the kept spans to MP4, with audio trimmed to the sample at every seam. Grab the edit list as JSON, or the untouched raw take.",
+    meta: "100% local export",
+    title: "Your MP4 is made on your computer.",
+    body: "WebCodecs renders just the kept spans to MP4 in your browser, with audio trimmed to the sample at every seam. No uploads, no render queue, no cloud bill.",
     keys: [
       ["MP4", "video"],
+      ["GIF", "docs, chat"],
       ["EDL", "edit list"],
-      ["Raw", "untouched take"],
     ],
     image: exportShot,
     alt: "The export panel after rendering: the Export trimmed video button, GIF settings, duration, file size, WebCodecs, a Download MP4 button and EDL buttons.",
@@ -97,12 +98,31 @@ const FEATURES: Feature[] = [
   },
 ];
 
+/** Competitors as their public listings describe them (checked 8 December 2026). */
+const COMPARE_COLUMNS = [
+  { name: "CutStream", price: `${PRO_PRICE_LABEL} once`, highlight: true },
+  { name: "Screen Studio", price: "$108/yr, Mac only", highlight: false },
+  { name: "ScreenSmooth", price: "$79 once", highlight: false },
+  { name: "Screenlet", price: "$29 once", highlight: false },
+];
+
+type Cell = true | false | "unlisted" | string;
+
+const COMPARE_ROWS: Array<{ label: string; cells: Cell[] }> = [
+  { label: "Price", cells: [`${PRO_PRICE_LABEL} once, free tier`, "$108 a year", "$79 once", "$29 once"] },
+  { label: "Windows and Linux", cells: [true, false, true, true] },
+  { label: "Auto-cuts dead air while you record", cells: [true, "unlisted", "unlisted", "unlisted"] },
+  { label: "Auto-zoom and smooth cursor", cells: [true, true, true, true] },
+  { label: "3D tilt", cells: ["Pro", "unlisted", "unlisted", "unlisted"] },
+  { label: "Watermark-free 4K MP4", cells: ["Pro", "unlisted", "unlisted", "unlisted"] },
+];
+
 const STEPS = [
   {
     icon: Video,
     index: "Step 1",
     title: "Hit record and just talk.",
-    body: "Share a screen or window. Silence and frozen screens are cut as you go; X drops a fumbled take, M marks a cut, P pauses.",
+    body: "Share a tab, window or screen. Silence and frozen screens are cut as you go; X drops a fumbled take, M marks a cut, P pauses.",
   },
   {
     icon: Scissors,
@@ -113,8 +133,8 @@ const STEPS = [
   {
     icon: Download,
     index: "Step 3",
-    title: "Export the version you kept.",
-    body: "Render the trimmed video locally, at full speed, without uploading a single frame.",
+    title: "Frame it and export.",
+    body: "Pick a backdrop and a format, then render the MP4 locally, at full speed, without uploading a single frame.",
   },
 ];
 
@@ -126,25 +146,10 @@ const STORAGE = [
 ];
 
 export const LANDING_FAQ = [
+  ...PRICING_FAQ,
   {
-    q: "Does anything get uploaded?",
-    a: "No. Capture, detection, editing and export all run in your browser, and your takes are stored in the browser's private file system. There are no accounts.",
-  },
-  {
-    q: "Which browsers does it work in?",
-    a: "It's built and tested for Chromium browsers (Chrome, Edge, Brave, Arc), which have the WebCodecs and file-system APIs it uses. Other browsers fall back to slower real-time export where they can.",
-  },
-  {
-    q: "Is it really free?",
-    a: "Yes, all of it: auto-cut, captions, backgrounds, auto-zoom, every format and unlimited full-resolution exports. No account, no watermark, no paid tier. If it saves you time, you can chip in for a coffee, but that never unlocks anything.",
-  },
-  {
-    q: "Is it open source?",
-    a: `Yes. CutStream is ${LICENSE_NAME}-licensed and the code is on GitHub, so you can read it, change it or host your own copy.`,
-  },
-  {
-    q: "Does it zoom in on clicks, like Screen Studio?",
-    a: "Yes, for Chrome tabs. Install the free CutStream extension, record a tab, and the take zooms in on your clicks and typing with a smooth cursor and your keyboard shortcuts. Every zoom can be removed in review. Whole-screen recordings can't see the pointer, so they don't zoom.",
+    q: "What's free, exactly?",
+    a: "Recording, auto-cut, the X retake hotkey, auto-zoom, captions, backdrops, every format and unlimited 720p exports with a small Made with CutStream pill. Pro removes the pill and adds 1080p and 4K, 3D tilt and your own background images.",
   },
   {
     q: "What happens if my tab crashes mid-take?",
@@ -162,7 +167,7 @@ export function LandingPage() {
     <div className="min-h-dvh overflow-x-clip bg-canvas text-ink">
       <JsonLd
         data={[
-          softwareApplication(),
+          softwareApplication(undefined, PRO_PRICE_LABEL),
           organization(),
           webSite(),
           howTo("How to record a screen video that is already edited with CutStream", STEPS),
@@ -178,6 +183,10 @@ export function LandingPage() {
         <Features />
         <div className="landing-hatch" aria-hidden />
         <HowItWorks />
+        <div className="landing-hatch" aria-hidden />
+        <Compare />
+        <div className="landing-hatch" aria-hidden />
+        <Pricing />
         <div className="landing-hatch" aria-hidden />
         <LocalFirst />
         <div className="landing-hatch" aria-hidden />
@@ -208,11 +217,11 @@ function Nav() {
           <a className="studio-link px-2 py-2.5" href="#features">
             Features
           </a>
-          <a className="studio-link px-2 py-2.5" href="#how">
-            How it works
+          <a className="studio-link px-2 py-2.5" href="#compare">
+            Compare
           </a>
-          <a className="studio-link px-2 py-2.5" href={SOURCE_URL} target="_blank" rel="noopener">
-            GitHub
+          <a className="studio-link px-2 py-2.5" href="#pricing">
+            Pricing
           </a>
           <a className="studio-link px-2 py-2.5" href="#faq">
             FAQ
@@ -242,24 +251,38 @@ function Hero() {
         aria-hidden
       />
       <div className="studio-enter flex min-h-[640px] flex-col items-center gap-7 px-4 pb-64 pt-20 text-center sm:min-h-[760px] sm:px-6 sm:pb-80 sm:pt-24">
+        <p className="rounded-full border border-control-line bg-black/50 px-3 py-1 text-xs text-muted-foreground backdrop-blur-sm">
+          Chrome extension for Windows, Mac and Linux
+        </p>
         <h1
           id="hero-title"
           className="max-w-4xl text-balance text-[2.6rem] font-semibold leading-[1.02] tracking-[-0.045em] sm:text-6xl lg:text-[4.5rem]"
         >
-          Record once.
-          <br />
-          Ship it already cut.
+          Turn messy localhost demos into studio launch videos in 1 click.
         </h1>
-        <p className="max-w-[36rem] text-pretty text-base leading-7 text-muted-foreground sm:text-lg">
-          CutStream removes silence, frozen screens and fumbled takes while you record. Hit stop and your timeline is
-          already trimmed, all in your browser.
+        <p className="max-w-[38rem] text-pretty text-base leading-7 text-muted-foreground sm:text-lg">
+          Auto-zooms on clicks, smooths your cursor, and auto-cuts dead air while you record.{" "}
+          <span className="text-ink">{PRO_PRICE_LABEL} once</span>, no $108/yr Mac subscription.
         </p>
-        <Link href="/studio" {...buttonLinkProps("default", "lg", "h-12 px-6 text-[15px]")}>
-          Try the live demo
-        </Link>
-        <p className="text-sm text-muted-foreground">
-          Free and open source, every feature included. No account, no watermark.
-        </p>
+        <div className="flex flex-wrap items-center justify-center gap-2.5">
+          {EXTENSION_URL ? (
+            <a
+              href={EXTENSION_URL}
+              target="_blank"
+              rel="noopener"
+              {...buttonLinkProps("default", "lg", "h-12 px-6 text-[15px]")}
+            >
+              Add to Chrome, it&apos;s free
+            </a>
+          ) : null}
+          <Link
+            href="/studio"
+            {...buttonLinkProps(EXTENSION_URL ? "outline" : "default", "lg", "h-12 px-6 text-[15px]")}
+          >
+            Try in browser, no install
+          </Link>
+        </div>
+        <p className="text-sm text-muted-foreground">No account. Recordings never leave your browser.</p>
       </div>
     </section>
   );
@@ -289,11 +312,9 @@ function Workbench() {
           priority
           className="block h-auto w-full"
         />
-        <figcaption className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-3.5 py-2.5 text-xs text-muted-foreground">
+        <figcaption className="flex flex-col gap-3 border-t border-hairline bg-surface px-3.5 py-3 text-xs text-muted-foreground">
+          <BeforeAfter />
           <span>Real screenshot of the studio after a demo take.</span>
-          <span className="font-num tabular-nums">
-            <span className="text-ink">23.9 s</span> recorded, <span className="text-amber">6.8 s</span> kept
-          </span>
         </figcaption>
       </figure>
     </section>
@@ -443,6 +464,180 @@ function HowItWorks() {
   );
 }
 
+/** The take before and after auto-cut, as two to-scale bars (the screenshot's own demo take). */
+const RAW_TAKE: Array<[number, "kept" | "cut"]> = [
+  [2.1, "kept"],
+  [1.6, "cut"],
+  [3.2, "kept"],
+  [2.4, "cut"],
+  [1.5, "kept"],
+  [3.9, "cut"],
+  [2.6, "cut"],
+  [1.8, "kept"],
+  [4.8, "cut"],
+];
+
+function BeforeAfter() {
+  const total = RAW_TAKE.reduce((sum, [length]) => sum + length, 0);
+  const kept = RAW_TAKE.filter(([, kind]) => kind === "kept").reduce((sum, [length]) => sum + length, 0);
+  return (
+    <div
+      className="grid grid-cols-[4.5rem_1fr_3.5rem] items-center gap-x-3 gap-y-2"
+      aria-label="Before and after auto-cut"
+    >
+      <span>Before</span>
+      <div className="flex h-2.5 gap-px overflow-hidden rounded-full" aria-hidden>
+        {RAW_TAKE.map(([length, kind], index) => (
+          <span key={index} className={kind === "kept" ? "bg-primary" : "bg-amber/70"} style={{ flexGrow: length }} />
+        ))}
+      </div>
+      <span className="font-num text-right tabular-nums text-ink">{total.toFixed(1)} s</span>
+      <span>After</span>
+      <div className="flex h-2.5" aria-hidden>
+        <span className="rounded-full bg-primary" style={{ width: `${(kept / total) * 100}%` }} />
+      </div>
+      <span className="font-num text-right tabular-nums text-amber">{kept.toFixed(1)} s</span>
+    </div>
+  );
+}
+
+function CompareCell({ value }: { value: Cell }) {
+  if (value === true)
+    return (
+      <span className="inline-flex items-center gap-1.5 text-ink">
+        <Check size={15} className="text-primary" aria-hidden />
+        Yes
+      </span>
+    );
+  if (value === false)
+    return (
+      <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+        <Minus size={15} aria-hidden />
+        No
+      </span>
+    );
+  if (value === "unlisted") return <span className="text-muted-foreground">Not listed</span>;
+  return <span className="text-ink">{value}</span>;
+}
+
+function Compare() {
+  return (
+    <section className="landing-corners" aria-labelledby="compare">
+      <SectionHeading
+        id="compare"
+        title="Studio polish without the subscription."
+        body="The auto-zoom recorders look great. None of them advertise cutting your pauses while you talk, and the best known one is Mac-only and billed yearly."
+      />
+      <div className="overflow-x-auto border-t border-hairline">
+        <table className="w-full min-w-[720px] border-collapse text-left text-sm">
+          <caption className="sr-only">CutStream compared with Screen Studio, ScreenSmooth and Screenlet</caption>
+          <thead>
+            <tr className="border-b border-hairline">
+              <th scope="col" className="px-5 py-4 font-medium text-muted-foreground sm:px-8">
+                <span className="sr-only">Feature</span>
+              </th>
+              {COMPARE_COLUMNS.map((column) => (
+                <th
+                  key={column.name}
+                  scope="col"
+                  className={`px-4 py-4 align-bottom ${column.highlight ? "bg-primary/[0.07]" : ""}`}
+                >
+                  <span className={`block font-semibold ${column.highlight ? "text-ink" : ""}`}>{column.name}</span>
+                  <span className="font-num block text-xs font-normal tabular-nums text-muted-foreground">
+                    {column.price}
+                  </span>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {COMPARE_ROWS.map((row) => (
+              <tr key={row.label} className="border-b border-hairline last:border-b-0">
+                <th scope="row" className="px-5 py-3.5 font-medium sm:px-8">
+                  {row.label}
+                </th>
+                {row.cells.map((cell, index) => (
+                  <td
+                    key={COMPARE_COLUMNS[index].name}
+                    className={`px-4 py-3.5 ${COMPARE_COLUMNS[index].highlight ? "bg-primary/[0.07]" : ""}`}
+                  >
+                    <CompareCell value={cell} />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="border-t border-hairline px-5 py-4 text-xs leading-5 text-muted-foreground sm:px-8">
+        From each product&apos;s public listing in December 2026. &ldquo;Not listed&rdquo; means we couldn&apos;t find
+        it advertised, not that it&apos;s missing. Names are trademarks of their owners.
+      </p>
+    </section>
+  );
+}
+
+function Pricing() {
+  const regular = PRO_REGULAR_PRICE_LABEL && PRO_REGULAR_PRICE_LABEL !== PRO_PRICE_LABEL ? PRO_REGULAR_PRICE_LABEL : "";
+  return (
+    <section className="landing-corners" aria-labelledby="pricing">
+      <SectionHeading
+        id="pricing"
+        title="Free to record. Pay once to polish."
+        body="Every take, auto-cut and zoom is free. Pro is a one-time licence key, with no account and no subscription."
+      />
+      <div className="grid border-t border-hairline md:grid-cols-2">
+        <article className="flex flex-col gap-5 border-b border-hairline p-6 sm:p-8 md:border-b-0 md:border-r">
+          <div className="flex flex-col gap-1">
+            <h3 className="text-lg font-semibold">Free</h3>
+            <p className="font-num text-4xl font-semibold tabular-nums">$0</p>
+            <p className="text-sm text-muted-foreground">Unlimited recordings. No account.</p>
+          </div>
+          <PlanList items={FREE_INCLUDES} />
+          <Link href="/studio" {...buttonLinkProps("outline", "lg", "mt-auto w-full")}>
+            Start recording
+          </Link>
+        </article>
+        <article className="flex flex-col gap-5 bg-primary/[0.05] p-6 sm:p-8">
+          <div className="flex flex-col gap-1">
+            <h3 className="text-lg font-semibold">Lifetime Pro</h3>
+            <p className="flex items-baseline gap-2.5 font-num text-4xl font-semibold tabular-nums">
+              {PRO_PRICE_LABEL}
+              {regular ? (
+                <span className="text-xl font-medium text-muted-foreground line-through">{regular}</span>
+              ) : null}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              {regular ? "Early-bird price for the first 50 buyers. " : ""}One payment, {REFUND_DAYS}-day refund.
+            </p>
+          </div>
+          <PlanList items={PRO_INCLUDES} accent />
+          <Link href="/pricing" {...buttonLinkProps("default", "lg", "mt-auto w-full")}>
+            Get Pro for {PRO_PRICE_LABEL}
+          </Link>
+        </article>
+      </div>
+    </section>
+  );
+}
+
+function PlanList({ items, accent = false }: { items: string[]; accent?: boolean }) {
+  return (
+    <ul className="flex flex-col gap-2.5 text-sm">
+      {items.map((item) => (
+        <li key={item} className="flex items-start gap-2.5">
+          <Check
+            size={15}
+            className={`mt-0.5 shrink-0 ${accent ? "text-primary" : "text-muted-foreground"}`}
+            aria-hidden
+          />
+          {item}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function LocalFirst() {
   return (
     <section
@@ -505,11 +700,7 @@ function Faq() {
           Questions before you hit record.
         </h2>
         <p className="mt-5 max-w-sm text-pretty leading-7 text-muted-foreground">
-          About privacy, browsers, and what&apos;s included.{" "}
-          <a href={SOURCE_URL} className="text-ink underline decoration-white/30 underline-offset-4">
-            Read the source
-          </a>
-          .
+          About privacy, platforms, the licence key and refunds.
         </p>
       </div>
       <div className="border-t border-hairline pb-10 lg:mt-24 lg:pb-24">
@@ -551,14 +742,9 @@ function ClosingCta() {
         <Link href="/studio" className="studio-button h-11 bg-white px-5 text-black">
           Open the studio
         </Link>
-        <a
-          href={SPONSOR_URL || SOURCE_URL}
-          target="_blank"
-          rel="noopener"
-          className="studio-button h-11 border-white/25 bg-white/5 px-5 text-white"
-        >
-          {SPONSOR_URL ? "Buy me a coffee" : "Star it on GitHub"}
-        </a>
+        <Link href="/pricing" className="studio-button h-11 border-white/25 bg-white/5 px-5 text-white">
+          See pricing
+        </Link>
       </div>
     </section>
   );
@@ -571,15 +757,16 @@ function Footer() {
         <div className="flex flex-col gap-3">
           <Logo />
           <p className="max-w-xs text-sm leading-6 text-muted-foreground">
-            The free, open-source screen recorder that cuts dead air while you record.
+            The browser screen recorder that cuts dead air while you record and frames it like a studio launch video.
           </p>
         </div>
         <FooterColumn
           title="Product"
           links={[
             { label: "Studio", href: "/studio" },
+            { label: "Pricing", href: "/pricing" },
+            ...(EXTENSION_URL ? [{ label: "Chrome extension", href: EXTENSION_URL }] : []),
             { label: "Source code", href: SOURCE_URL },
-            ...(SPONSOR_URL ? [{ label: "Buy me a coffee", href: SPONSOR_URL }] : []),
           ]}
         />
         <FooterColumn

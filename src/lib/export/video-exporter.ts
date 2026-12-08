@@ -18,12 +18,19 @@ import {
   type VideoCodec,
 } from "mediabunny";
 import type { BackgroundChoice } from "@/lib/backgrounds/types";
-import { bakeShadow, composeFrame, context2d, makeCanvas, paintWallpaper } from "@/lib/backgrounds/wallpaper-canvas";
+import {
+  bakeShadow,
+  composeFrame,
+  context2d,
+  makeCanvas,
+  paintWallpaper,
+  type FrameDraw,
+} from "@/lib/backgrounds/wallpaper-canvas";
 import { DEFAULT_EXPORT_LAYOUT, outputSize, type ExportLayout } from "@/lib/export/aspect";
 import { viewAt, type ViewPlan } from "@/lib/export/view-plan";
 import { outputLength } from "@/lib/edit/speed";
 import { drawShortcut, shortcutAt } from "@/lib/zoom/keystrokes";
-import { framedRect, type FrameStyle, type Rect } from "@/lib/export/frame-layout";
+import { framedCard, tiltAngles, type Card, type FrameStyle, type Rect } from "@/lib/export/frame-layout";
 import {
   blurActive,
   croppedSize,
@@ -33,7 +40,7 @@ import {
   type FrameEdits,
 } from "@/lib/edit/regions";
 import type { KeptSpan } from "@/lib/types";
-import { drawPointerOverlay, planRenders, type CameraPlan } from "@/lib/zoom/camera-plan";
+import { cameraFor, drawPointerOverlay, planRenders, type CameraPlan } from "@/lib/zoom/camera-plan";
 import { cueAt, type CaptionCue, type CaptionPosition, type CaptionStyle } from "@/lib/captions/captions";
 import { captionFontFamily, drawCaption } from "@/lib/captions/draw-caption";
 import { CameraFeed } from "@/lib/camera/camera-feed";
@@ -58,6 +65,10 @@ export interface ExportRequest {
   layout?: ExportLayout;
   /** Crop and blurred areas. Absent = the whole frame, nothing blurred. */
   edits?: FrameEdits | null;
+  /** Free plan: draw the "Made with CutStream" corner pill. */
+  watermark?: boolean;
+  /** Pro: tilt the card toward the zoom target (needs a background and auto-zoom). */
+  tilt?: boolean;
 }
 
 export interface CameraOverlay {
@@ -115,8 +126,14 @@ export interface Framer {
   /** Null: no background, the recording fills the frame. */
   wallpaper: OffscreenCanvas | HTMLCanvasElement | null;
   canvas: OffscreenCanvas | HTMLCanvasElement;
-  rect: Rect;
+  /** The card (window bar + recording) on the output. */
+  layout: Card;
   style: FrameStyle;
+  /** Tilt the card toward the zoom target. */
+  tilt: boolean;
+  /** Transparent canvas the tilted card is drawn into first. */
+  cardCanvas: OffscreenCanvas | HTMLCanvasElement | null;
+  watermark: boolean;
   camera: CameraPlan | null;
   /** Which part of the source shows at each moment (zoom and fill cropping). */
   view: ViewPlan;
@@ -132,7 +149,21 @@ export interface Framer {
   scratch: OffscreenCanvas | HTMLCanvasElement | null;
 }
 
-const FULL_FRAME_STYLE: FrameStyle = { padding: 0, radius: 0, shadow: false };
+const FULL_FRAME_STYLE: FrameStyle = { padding: 0, radius: 0, shadow: false, chrome: false, tilt: false };
+
+/** What composeFrame needs for raw time t: the tilt follows the zoom camera. */
+export function frameDrawAt(framer: Framer, t: number): FrameDraw {
+  const camera = framer.tilt && framer.camera && framer.camera.active.length > 0 ? cameraFor(framer.camera, t) : null;
+  return {
+    wallpaper: framer.wallpaper,
+    layout: framer.layout,
+    style: framer.style,
+    tilt: camera ? tiltAngles(camera) : null,
+    cardCanvas: framer.cardCanvas,
+    watermark: framer.watermark,
+    font: framer.captionFont,
+  };
+}
 
 /**
  * Draws one recording frame at raw time t into the framer's rect: cropped to the
@@ -184,7 +215,7 @@ export async function composeSample(
 ): Promise<void> {
   const bubble = framer.bubble;
   const cameraFrame = cameraFeed && bubble ? await cameraFeed.frameAt(cameraTime(rawTime, bubble.offsetSec)) : null;
-  composeFrame(ctx, framer.wallpaper, framer.rect, framer.style, (c, r) =>
+  composeFrame(ctx, frameDrawAt(framer, rawTime), (c, r) =>
     drawCameraFrame(
       framer,
       c,
@@ -214,6 +245,8 @@ export interface FramerOptions {
   edits?: FrameEdits | null;
   /** Always return a framer (GIF), even when frames could be copied untouched. */
   always?: boolean;
+  watermark?: boolean;
+  tilt?: boolean;
 }
 
 export async function prepareFramer({
@@ -228,6 +261,8 @@ export async function prepareFramer({
   layout = DEFAULT_EXPORT_LAYOUT,
   edits = null,
   always = false,
+  watermark = false,
+  tilt: tiltWanted = false,
 }: FramerOptions): Promise<Framer | null> {
   const crop = edits?.crop && !isFullFrame(edits.crop) ? edits.crop : null;
   const blurs = edits?.blurs ?? [];
@@ -241,18 +276,29 @@ export async function prepareFramer({
   const wallpaper =
     frame && frame.background.kind !== "none" ? await paintWallpaper(frame.background, width, height) : null;
   const plain = !wallpaper && !camera && !captions && !bubble && !reshaped && !crop && blurs.length === 0;
-  if (!always && plain) return null;
+  if (!always && !watermark && plain) return null;
   const style = wallpaper && frame ? frame.style : FULL_FRAME_STYLE;
   // Fill: the recording takes the output's shape. Fit: its own (cropped) shape, letterboxed.
   const shapeWidth = fill ? width : shaped.width;
   const shapeHeight = fill ? height : shaped.height;
-  const rect = framedRect(width, height, shapeWidth, shapeHeight, wallpaper ? style.padding : 0);
-  if (wallpaper) bakeShadow(wallpaper, rect, style);
+  const layoutCard = framedCard(
+    width,
+    height,
+    shapeWidth,
+    shapeHeight,
+    wallpaper ? style.padding : 0,
+    Boolean(wallpaper && style.chrome),
+  );
+  if (wallpaper) bakeShadow(wallpaper, layoutCard.card, style);
+  const tilt = Boolean(tiltWanted && wallpaper && camera);
   return {
     wallpaper,
     canvas: makeCanvas(width, height),
-    rect,
+    layout: layoutCard,
     style,
+    tilt,
+    cardCanvas: tilt ? makeCanvas(layoutCard.card.width, layoutCard.card.height) : null,
+    watermark,
     camera,
     view: { camera, fill: fill ? { ratio: outputRatio, sourceWidth, sourceHeight } : null, crop },
     captions,
@@ -336,6 +382,8 @@ async function exportWithWebCodecs({
   webcam = null,
   layout = DEFAULT_EXPORT_LAYOUT,
   edits = null,
+  watermark = false,
+  tilt = false,
 }: ExportRequest): Promise<ExportedVideo> {
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(media) });
   try {
@@ -358,6 +406,8 @@ async function exportWithWebCodecs({
       webcam,
       layout,
       edits,
+      watermark,
+      tilt,
     });
     // Webcam frames come from their own decoder, stepped along with the screen frames.
     let cameraFeed: CameraFeed | null = null;
@@ -610,6 +660,8 @@ async function exportWithMediaRecorder({
   webcam = null,
   layout = DEFAULT_EXPORT_LAYOUT,
   edits = null,
+  watermark = false,
+  tilt = false,
 }: ExportRequest): Promise<ExportedVideo> {
   if (typeof MediaRecorder === "undefined") throw new Error("This browser cannot export video.");
   const url = URL.createObjectURL(media);
@@ -637,6 +689,8 @@ async function exportWithMediaRecorder({
     webcam,
     layout,
     edits,
+    watermark,
+    tilt,
   });
   // Webcam: a second element kept on the take's clock (this path plays in real time).
   let cameraVideo: HTMLVideoElement | null = null;
@@ -664,7 +718,7 @@ async function exportWithMediaRecorder({
       syncCamera();
       const cam = cameraVideo;
       const bubble = framer.bubble;
-      composeFrame(ctx, framer.wallpaper, framer.rect, framer.style, (c, r) =>
+      composeFrame(ctx, frameDrawAt(framer, video.currentTime), (c, r) =>
         drawCameraFrame(
           framer,
           c,

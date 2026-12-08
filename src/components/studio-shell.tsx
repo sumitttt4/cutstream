@@ -10,7 +10,15 @@ import { startDemoSimulator } from "@/lib/capture/demo-simulator";
 import { captureErrorMessage } from "@/lib/capture/errors";
 import { startRecordingSession, type RecordingSession } from "@/lib/capture/recording-session";
 import { getCaptureResourceSnapshot, subscribeCaptureResources } from "@/lib/capture/resources";
-import { detectExtension, startPointerCapture, type PointerCapture } from "@/lib/capture/extension-bridge";
+import {
+  detectExtension,
+  onHudCommand,
+  sendHud,
+  sendHudToast,
+  startPointerCapture,
+  type PointerCapture,
+} from "@/lib/capture/extension-bridge";
+import { hudState } from "@/lib/capture/hud-state";
 import { startScreenCapture } from "@/lib/capture/screen-capture";
 import { saveCameraMedia, saveManifest } from "@/lib/storage/opfs-store";
 import type { MediaClock } from "@/lib/capture/media-clock";
@@ -21,6 +29,7 @@ import { deleteSession, listSessions, loadSession } from "@/lib/storage/opfs-sto
 import type { ActiveCapture, SessionManifest } from "@/lib/types";
 import { useStudioStore } from "@/store/use-studio-store";
 import { Button } from "@/components/ui/button";
+import { bootLicence } from "@/store/use-licence-store";
 
 export function StudioShell() {
   const phase = useStudioStore((state) => state.phase);
@@ -51,6 +60,11 @@ export function StudioShell() {
   const [clock, setClock] = useState<MediaClock | null>(null);
   /** Version of the CutStream extension in this browser, or null. */
   const [extensionVersion, setExtensionVersion] = useState<string | null>(null);
+  /** Mirrors extensionVersion for callbacks: whether to update the extension's recording HUD. */
+  const extensionRef = useRef(false);
+  useEffect(() => {
+    extensionRef.current = extensionVersion !== null;
+  }, [extensionVersion]);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [busy, setBusy] = useState(false);
   const [finishing, setFinishing] = useState(false);
@@ -281,6 +295,7 @@ export function StudioShell() {
     if (!recording) return;
     recording.markRetake();
     setLive(recording.snapshot(useStudioStore.getState().rules));
+    if (extensionRef.current) sendHudToast("Retake, -5 s");
   }, [setLive]);
 
   const toggleManual = useCallback(() => {
@@ -315,6 +330,23 @@ export function StudioShell() {
     },
     [openReview, setError],
   );
+
+  // The extension's recording HUD (badge timer, popup buttons, hotkeys) drives the take from any tab.
+  useEffect(() => {
+    if (phase !== "recording") return;
+    const unsubscribe = onHudCommand((command) => {
+      if (command === "retake") retake();
+      else if (command === "pause") togglePause();
+      else if (command === "stop") void stop();
+    });
+    return () => {
+      unsubscribe();
+      if (extensionRef.current) sendHud({ recording: false });
+    };
+  }, [phase, retake, togglePause, stop]);
+
+  // Load this browser's Pro licence (and recheck it once a day).
+  useEffect(() => bootLicence(), []);
 
   // The extension adds auto-zoom to tab recordings; note whether it's here.
   useEffect(() => {
@@ -374,7 +406,11 @@ export function StudioShell() {
     if (phase !== "recording") return;
     const tick = () => {
       const recording = recordingRef.current;
-      if (recording) setLive(recording.snapshot(rules));
+      if (!recording) return;
+      const snapshot = recording.snapshot(rules);
+      setLive(snapshot);
+      // The extension's floating HUD in the recorded tab mirrors the timer and live cuts.
+      if (extensionRef.current) sendHud(hudState(snapshot));
     };
     tick();
     const id = window.setInterval(tick, 250);

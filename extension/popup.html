@@ -12,7 +12,21 @@
       <h1>CutStream</h1>
       <span class="version" id="version"></span>
     </header>
-    <p class="lead">Auto-zoom and a smooth cursor for Chrome tabs you record in CutStream.</p>
+    <section class="hud" id="hud" hidden aria-label="Recording">
+      <div class="hud-row">
+        <span class="rec-dot" aria-hidden="true"></span>
+        <span class="timer" id="hud-timer">0:00</span>
+        <span class="chip" id="hud-status" role="status">Recording</span>
+      </div>
+      <p class="hud-cut" id="hud-cut"></p>
+      <div class="hud-buttons">
+        <button type="button" data-command="retake" title="Alt+Shift+X">Retake −5 s</button>
+        <button type="button" data-command="pause" id="hud-pause" title="Alt+Shift+P">Pause</button>
+        <button type="button" data-command="stop" class="stop" title="Alt+Shift+S">Stop</button>
+      </div>
+      <p class="hud-keys">Hotkeys in any tab: <kbd>Alt</kbd><kbd>Shift</kbd><kbd>X</kbd> retake, <kbd>P</kbd> pause, <kbd>S</kbd> stop.</p>
+    </section>
+    <p class="lead">Auto-zoom, a smooth cursor and a recording HUD for takes you record in CutStream.</p>
     <ol class="steps">
       <li>Open the CutStream studio and choose <strong>Record your screen</strong>.</li>
       <li>In Chrome's picker, choose the <strong>Chrome tab</strong> you want to record.</li>

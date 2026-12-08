@@ -1,8 +1,8 @@
 # CutStream
 
-A free, open-source, browser-native screen recorder that cuts dead air while you record. Stop opens a pre-trimmed timeline.
+A browser-native screen recorder that cuts dead air while you record, zooms in on your clicks and frames the take as a studio launch video. Stop opens a pre-trimmed timeline.
 
-Every feature is free: auto-cut, captions, webcam bubble, backgrounds, auto-zoom (with the Chrome extension), crop, blur, speed sections, vertical and square formats, GIF and unlimited full-resolution exports. No account, no watermark, no paid tier.
+Free: unlimited recordings, auto-cut, the X retake hotkey, captions, webcam bubble, backdrops, window frame, auto-zoom (with the Chrome extension), crop, blur, speed sections, 16:9, 9:16 and 1:1, GIF and unlimited 720p exports with a small "Made with CutStream" corner pill. **Lifetime Pro** (one-time licence key, no account) removes the pill and unlocks 1080p and 4K MP4, 3D tilt on click zooms and your own background images.
 
 - **Capture:** screen + mic (or a one-click Live Demo) recorded untouched with MediaRecorder, chunked every second to the Origin Private File System, so a crashed or reloaded tab can recover the take.
 - **Live detection:** AudioWorklet loudness envelope (80 Hz high-pass, 50 ms RMS dBFS) and a 64×36 frame-diff sampler feed a pure hysteresis gate. Silent stretches become `silence` or `idle` (frozen screen) cuts in a non-destructive Cut-List.
@@ -26,11 +26,32 @@ npm test
 npm run build
 ```
 
-## Free and open source
+## Plans: Free + Lifetime Pro
 
-CutStream is released under the [MIT licence](LICENSE). There are no accounts and no paid features; everything runs in the browser and recordings are never uploaded.
+There are no accounts. Everything runs in the browser and recordings are never uploaded.
 
-If CutStream saves you time, you can support it. Set `NEXT_PUBLIC_SPONSOR_URL` (Buy Me a Coffee, Ko-fi or GitHub Sponsors) and a "Buy me a coffee" link appears in the studio header and on the landing page; without it they link to the source code instead. Donations never unlock anything.
+- **Free:** everything above, with exports capped at 720p and a small corner pill.
+- **Pro:** a one-time licence key sold through [Polar](https://polar.sh) (merchant of record): $9 early-bird for the first 50 buyers, then $15. It removes the pill and unlocks 1080p/4K, 3D tilt and custom backgrounds. The rules live in `src/lib/licence/plan.ts`; the offer copy in `src/lib/licence/offer.ts`.
+
+Keys are activated and rechecked through the app's `/api/licence/*` routes (`/api/verify-license` is an alias of `validate`), which call Polar with your server-side token. A browser keeps Pro for 14 days offline between checks; refunds revoke the key in Polar, and the next check returns that browser to Free.
+
+### Licence setup
+
+1. In Polar (start in the sandbox, `POLAR_SERVER=sandbox`), create a one-time product "CutStream Pro" priced at $9 with a **License key** benefit. Set its activation limit to 3.
+2. Create a checkout link for it with success URL `<NEXT_PUBLIC_SITE_URL>/upgrade/success` and set `NEXT_PUBLIC_POLAR_CHECKOUT_URL`. Set `NEXT_PUBLIC_POLAR_PORTAL_URL` to your customer portal.
+3. Create an organization access token with `license_keys:read` and `license_keys:write`, and set `POLAR_ACCESS_TOKEN` and `POLAR_ORGANIZATION_ID`. Optionally set `POLAR_LICENCE_BENEFIT_ID` so only that benefit's keys count.
+4. Set `NEXT_PUBLIC_PRO_PRICE_LABEL=$9` and `NEXT_PUBLIC_PRO_REGULAR_PRICE_LABEL=$15`. After the 50th sale, raise the price in Polar and set the label to `$15` (and clear the regular label).
+5. Set `POLAR_SERVER=production` when you go live.
+
+Without these, the app still works fully on the free plan and the Pro dialog says purchases open soon.
+
+## Chrome extension
+
+`extension/` is a plain-JS Manifest V3 extension: auto-zoom and a smooth cursor for tab recordings, and a recording HUD (toolbar timer, live cut state, Retake/Pause/Stop and `Alt+Shift+X/P/S` hotkeys). Load it unpacked from `chrome://extensions` (Developer mode → Load unpacked → `extension/`). See [`extension/README.md`](extension/README.md).
+
+## Source licence
+
+The code is published under the [MIT licence](LICENSE). The Pro licence key is a licence to use the hosted app's Pro features, not a restriction on the source.
 
 Contributions are welcome: open an issue or a pull request, and run `npm run check` and `npm test` before you send it. The engineering rules are in [`CLAUDE.md`](CLAUDE.md).
 

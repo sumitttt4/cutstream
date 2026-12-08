@@ -1,6 +1,16 @@
 # CutStream browser extension
 
-Adds **auto-zoom on clicks and typing** and a **smooth cursor** to Chrome tabs recorded in the CutStream studio. Recording, editing and export still happen in the studio; the extension only tells the studio where the pointer is in the tab being recorded, which a web page can't see on its own.
+Adds **auto-zoom on clicks and typing** and a **smooth cursor** to Chrome tabs recorded in the CutStream studio, plus a **recording HUD** you can use from any tab. Recording, editing and export still happen in the studio; the extension only tells the studio where the pointer is in the tab being recorded, which a web page can't see on its own, and relays HUD buttons and hotkeys back to it.
+
+## Recording HUD
+
+While the studio records (any source, not only tabs), the extension shows:
+
+- **Toolbar badge:** the take's timer. Red while recording, amber while dead air or a frozen screen is being cut, pink while a manual cut is open, grey when paused. It flashes `-5s` after a retake.
+- **Popup:** timer, what's being cut right now, seconds cut so far, and **Retake −5 s**, **Pause/Resume** and **Stop** buttons. Stop brings the studio tab forward on the review.
+- **Hotkeys, in any tab:** `Alt+Shift+X` retake, `Alt+Shift+P` pause, `Alt+Shift+S` stop. Change them at `chrome://extensions/shortcuts`. In the studio tab itself, plain **X**, **M** and **Esc** still work.
+
+The HUD deliberately draws nothing inside web pages: a tab recording captures everything on the page, so an in-page overlay would end up in your video.
 
 ## How it fits together
 
@@ -39,4 +49,5 @@ Then set `NEXT_PUBLIC_EXTENSION_URL` in the app to the store listing so the stud
 Permissions, and why:
 - `<all_urls>` host access and content scripts: the tracker must run in whatever tab you choose to record.
 - `scripting` and `tabs`: add the tracker to tabs that were already open when the extension was installed, and find the studio tab from the popup.
-- `storage`: remember which token belongs to which tab across service-worker restarts, and the studio address.
+- `storage`: remember which token belongs to which tab across service-worker restarts, the studio address, and the HUD state the popup shows.
+- `commands` (manifest key, no permission prompt): the retake, pause and stop hotkeys.

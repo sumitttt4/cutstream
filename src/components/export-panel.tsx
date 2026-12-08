@@ -10,7 +10,17 @@ import { GIF_FPS, GIF_MAX_SECONDS, GIF_WIDTHS, type GifFps, type GifWidth } from
 import { formatElapsed } from "@/lib/format-elapsed";
 import { useCameraPlan } from "@/components/use-camera-plan";
 import { useCaptions } from "@/components/use-captions";
-import { useFrameStore } from "@/store/use-frame-store";
+import { EXPORT_RESOLUTIONS, useFrameStore, type ExportResolution } from "@/store/use-frame-store";
+import { useLicenceStore } from "@/store/use-licence-store";
+import { ProTag } from "@/components/licence-dialog";
+import {
+  customBackgroundAllowed,
+  exportMaxHeight,
+  tiltAllowed,
+  watermarkRequired,
+  type Plan,
+} from "@/lib/licence/plan";
+import { NO_BACKGROUND } from "@/lib/backgrounds/types";
 import { useStudioStore } from "@/store/use-studio-store";
 import { BackgroundPicker } from "@/components/background-picker";
 import { Segmented } from "@/components/segmented";
@@ -35,6 +45,7 @@ export function ExportPanel({ onBeforeExport }: { onBeforeExport: () => void }) 
   const { plan: cameraPlan } = useCameraPlan();
   const { cues: captionCues, showing: captionsShowing } = useCaptions();
   const captions = useStudioStore((state) => state.captions);
+  const plan = useLicenceStore((state) => state.plan);
 
   if (!review || !cutList) return null;
   const running = exportState.status === "running";
@@ -60,9 +71,13 @@ export function ExportPanel({ onBeforeExport }: { onBeforeExport: () => void }) 
         kept: applySpeed(cutList.kept, useStudioStore.getState().frameEdits.speeds),
         signal: controller.signal,
         frame: (() => {
-          const { background, style } = useFrameStore.getState();
+          const { background: chosen, style } = useFrameStore.getState();
+          const background = chosen.kind === "upload" && !customBackgroundAllowed(plan) ? NO_BACKGROUND : chosen;
           return background.kind !== "none" ? { background, style } : null;
         })(),
+        maxHeight: Math.min(useFrameStore.getState().resolution, exportMaxHeight(plan)),
+        watermark: watermarkRequired(plan),
+        tilt: useFrameStore.getState().style.tilt && tiltAllowed(plan, review.manifest.source),
         camera: cameraPlan,
         layout: useFrameStore.getState().layout,
         edits: useStudioStore.getState().frameEdits,
@@ -136,6 +151,7 @@ export function ExportPanel({ onBeforeExport }: { onBeforeExport: () => void }) 
     <section className="flex flex-col gap-3" aria-label="Export">
       <h2 className="flex h-8 items-center text-sm font-semibold tracking-[-0.01em]">Export</h2>
       <FormatPicker />
+      <ResolutionPicker plan={plan} />
       <BackgroundPicker />
       <Button
         size="lg"
@@ -262,6 +278,49 @@ function FormatPicker() {
           ]}
           onChange={(fit) => setLayout({ fit: fit as FitMode })}
         />
+      ) : null}
+    </div>
+  );
+}
+
+/** Export height: 720p free; 1080p and 4K with Pro (never upscaled past the recording). */
+function ResolutionPicker({ plan }: { plan: Plan }) {
+  const resolution = useFrameStore((state) => state.resolution);
+  const setResolution = useFrameStore((state) => state.setResolution);
+  const openLicence = useLicenceStore((state) => state.openDialog);
+  const cap = exportMaxHeight(plan);
+  const effective = Math.min(resolution, cap);
+  const free = watermarkRequired(plan);
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[13px] text-muted-foreground">Resolution</span>
+        {cap < EXPORT_RESOLUTIONS[EXPORT_RESOLUTIONS.length - 1] ? <ProTag /> : null}
+      </div>
+      <Segmented
+        label="Resolution"
+        value={String(effective)}
+        options={EXPORT_RESOLUTIONS.map((height) => ({
+          id: String(height),
+          label: height === 2160 ? "4K" : `${height}p`,
+        }))}
+        onChange={(value) => {
+          const height = Number(value) as ExportResolution;
+          if (height > cap) openLicence(true, "1080p and 4K exports are part of Pro.");
+          else setResolution(height);
+        }}
+      />
+      {free ? (
+        <p className="text-xs leading-5 text-muted-foreground">
+          Free exports are 720p with a small Made with CutStream pill in the corner.{" "}
+          <button
+            type="button"
+            className="studio-link text-xs"
+            onClick={() => openLicence(true, "Pro removes the pill and unlocks 1080p and 4K.")}
+          >
+            Remove it with Pro
+          </button>
+        </p>
       ) : null}
     </div>
   );

@@ -8,7 +8,21 @@ import { ditherColors } from "@/lib/backgrounds/dither";
 import { renderScene } from "@/lib/backgrounds/scenes";
 import { renderGeneratedArt, renderShaderScene } from "@/lib/backgrounds/shader-render";
 import type { BackgroundChoice } from "@/lib/backgrounds/types";
-import { cornerRadius, wallpaperRenderSize, type FrameStyle, type Rect } from "@/lib/export/frame-layout";
+import {
+  CHROME_BAR_COLOR,
+  CHROME_DOT_COLORS,
+  WATERMARK_TEXT,
+  chromeDots,
+  cornerRadius,
+  tiltIsFlat,
+  tiltStrips,
+  wallpaperRenderSize,
+  watermarkLayout,
+  type Card,
+  type FrameStyle,
+  type Rect,
+  type Tilt,
+} from "@/lib/export/frame-layout";
 
 type AnyCanvas = HTMLCanvasElement | OffscreenCanvas;
 type AnyContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -24,8 +38,8 @@ export function makeCanvas(width: number, height: number): AnyCanvas {
   return canvas;
 }
 
-export function context2d(canvas: AnyCanvas): AnyContext {
-  const ctx = canvas.getContext("2d", { alpha: false }) as AnyContext | null;
+export function context2d(canvas: AnyCanvas, alpha = false): AnyContext {
+  const ctx = canvas.getContext("2d", { alpha }) as AnyContext | null;
   if (!ctx) throw new Error("Could not create a 2D canvas.");
   return ctx;
 }
@@ -86,23 +100,115 @@ export function bakeShadow(wallpaper: AnyCanvas, rect: Rect, style: FrameStyle):
   ctx.restore();
 }
 
-/** Draws one frame: wallpaper (or black), then the recording clipped to rounded corners. */
+/** Everything composeFrame needs besides the recording itself. */
+export interface FrameDraw {
+  wallpaper: AnyCanvas | null;
+  /** The card (bar + recording) and where the recording sits in it. */
+  layout: Card;
+  style: FrameStyle;
+  /** Tilt for this frame; flat or null draws the card straight. */
+  tilt: Tilt | null;
+  /** Transparent canvas at the card's size, needed to draw a tilted card. */
+  cardCanvas: AnyCanvas | null;
+  /** Draw the free plan's corner pill. */
+  watermark: boolean;
+  /** Font family for the pill. */
+  font: string;
+}
+
+/**
+ * Draws one frame: wallpaper (or black), then the card (optional window bar
+ * and the recording) clipped to rounded corners, tilted when asked, then the
+ * watermark pill on top.
+ */
 export function composeFrame(
   ctx: AnyContext,
-  wallpaper: AnyCanvas | null,
-  rect: Rect,
-  style: FrameStyle,
+  frame: FrameDraw,
   drawRecording: (ctx: AnyContext, rect: Rect) => void,
 ): void {
-  if (wallpaper) ctx.drawImage(wallpaper, 0, 0);
+  if (frame.wallpaper) ctx.drawImage(frame.wallpaper, 0, 0);
   else {
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   }
+  const { card, content, bar } = frame.layout;
+  const radius = cornerRadius(card, frame.style.radius);
+  if (frame.tilt && frame.cardCanvas && !tiltIsFlat(frame.tilt)) {
+    // Draw the card flat into its own canvas, then warp it onto the frame.
+    const cardCtx = context2d(frame.cardCanvas, true);
+    cardCtx.setTransform(1, 0, 0, 1, 0, 0);
+    cardCtx.clearRect(0, 0, card.width, card.height);
+    const local = (rect: Rect): Rect => ({ ...rect, x: rect.x - card.x, y: rect.y - card.y });
+    drawCard(cardCtx, local(card), bar ? local(bar) : null, local(content), radius, drawRecording);
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    for (const strip of tiltStrips(card, frame.tilt)) {
+      const a = (strip.tr.x - strip.tl.x) / strip.sw;
+      const b = (strip.tr.y - strip.tl.y) / strip.sw;
+      const c = (strip.bl.x - strip.tl.x) / card.height;
+      const d = (strip.bl.y - strip.tl.y) / card.height;
+      ctx.setTransform(a, b, c, d, strip.tl.x - a * strip.sx, strip.tl.y - b * strip.sx);
+      // Half a pixel of overlap hides seams between strips.
+      const sw = Math.min(card.width - strip.sx, strip.sw + 0.5);
+      ctx.drawImage(frame.cardCanvas, strip.sx, 0, sw, card.height, strip.sx, 0, sw, card.height);
+    }
+    ctx.restore();
+  } else {
+    drawCard(ctx, card, bar, content, radius, drawRecording);
+  }
+  if (frame.watermark) drawWatermark(ctx, frame.font);
+}
+
+function drawCard(
+  ctx: AnyContext,
+  card: Rect,
+  bar: Rect | null,
+  content: Rect,
+  radius: number,
+  drawRecording: (ctx: AnyContext, rect: Rect) => void,
+): void {
   ctx.save();
-  roundedPath(ctx, rect, cornerRadius(rect, style.radius));
+  roundedPath(ctx, card, radius);
   ctx.clip();
-  drawRecording(ctx, rect);
+  if (bar) {
+    ctx.fillStyle = CHROME_BAR_COLOR;
+    ctx.fillRect(bar.x, bar.y, bar.width, bar.height);
+    chromeDots(bar).forEach((dot, i) => {
+      ctx.beginPath();
+      ctx.arc(dot.x, dot.y, dot.r, 0, Math.PI * 2);
+      ctx.fillStyle = CHROME_DOT_COLORS[i];
+      ctx.fill();
+    });
+    ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+    ctx.fillRect(bar.x, bar.y + bar.height - 1, bar.width, 1);
+  }
+  drawRecording(ctx, content);
+  ctx.restore();
+}
+
+/** The "Made with CutStream" pill in the bottom-right corner of the output. */
+export function drawWatermark(ctx: AnyContext, font: string): void {
+  const { width, height } = ctx.canvas;
+  const pill = watermarkLayout(width, height);
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.font = `600 ${pill.fontSize}px ${font}`;
+  const textWidth = ctx.measureText(WATERMARK_TEXT).width;
+  const pillWidth = Math.round(textWidth + pill.padX * 2);
+  const x = width - pill.margin - pillWidth;
+  const y = height - pill.margin - pill.height;
+  ctx.beginPath();
+  if ("roundRect" in ctx) ctx.roundRect(x, y, pillWidth, pill.height, pill.height / 2);
+  else (ctx as CanvasRenderingContext2D).rect(x, y, pillWidth, pill.height);
+  ctx.fillStyle = "rgba(0, 0, 0, 0.6)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+  ctx.lineWidth = Math.max(1, pill.height / 28);
+  ctx.stroke();
+  ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  ctx.fillText(WATERMARK_TEXT, x + pill.padX, y + pill.height / 2 + 0.5);
   ctx.restore();
 }
 

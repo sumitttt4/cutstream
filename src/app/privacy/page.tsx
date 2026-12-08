@@ -4,7 +4,7 @@ import { CONTACT_EMAIL } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Privacy | CutStream",
-  description: "What CutStream stores and what it never sees. No accounts, no uploads, no trackers.",
+  description: "What CutStream stores, what it never sees, and who processes payments.",
   alternates: { canonical: "/privacy" },
 };
 
@@ -38,7 +38,9 @@ export default function PrivacyPage() {
           sends that tab&apos;s pointer position, clicks, scrolls, the position where you type (never what you type) and
           keyboard shortcuts that use Ctrl or ⌘, such as ⌘S, to the CutStream studio in your own browser. Plain keys and
           anything typed in a password field are never sent. The data is saved with your take in the browser and used
-          for auto-zoom and shortcut overlays. It never reaches our servers.
+          for auto-zoom and shortcut overlays. While a take is running, the studio also sends the extension its timer
+          and whether something is being cut, so the toolbar badge and popup can show them. It never reaches our
+          servers.
         </p>
       </LegalSection>
 
@@ -47,14 +49,19 @@ export default function PrivacyPage() {
           Nothing about you. CutStream has no accounts, and recording, editing and exporting work without sending us any
           data.
         </p>
+        <p>
+          If you activate a Pro licence, your browser sends the licence key and a label such as &ldquo;Chrome on
+          macOS&rdquo; to our server, which checks it with Polar. The key and activation ID are then kept in this
+          browser&apos;s local storage and rechecked about once a day. We don&apos;t keep a copy of the check.
+        </p>
         <p>We set no cookies and use no advertising or analytics trackers.</p>
       </LegalSection>
 
       <LegalSection title="Who else processes data">
         <ul>
           <li>
-            If you choose to support CutStream with a donation, that happens on the donation site under its own privacy
-            policy. It never unlocks anything and we never see your card.
+            <strong>Polar</strong> is our merchant of record. It handles checkout, payment details, tax, receipts and
+            licence keys, under its own privacy policy. We never see your card.
           </li>
           <li>Our hosting provider serves the site and briefly logs requests (such as IP addresses) for security.</li>
         </ul>
@@ -62,8 +69,9 @@ export default function PrivacyPage() {
 
       <LegalSection title="Your choices">
         <p>
-          Clearing this site&apos;s browser data removes everything CutStream stored on your device. For anything else,
-          email {CONTACT_EMAIL}.
+          Deactivate Pro in the studio to remove the key from this browser and free its slot. Clearing this site&apos;s
+          browser data removes everything CutStream stored on your device. For anything held by Polar, such as your
+          purchase record, email {CONTACT_EMAIL} or use Polar&apos;s customer portal.
         </p>
       </LegalSection>
     </LegalPage>

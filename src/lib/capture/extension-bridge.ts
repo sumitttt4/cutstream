@@ -5,6 +5,7 @@
  * extension to stream that tab's pointer events.
  */
 
+import type { HudState } from "@/lib/capture/hud-state";
 import type { RawPointerEvent } from "@/lib/zoom/pointer-track";
 
 const PAGE = "cutstream-studio";
@@ -17,6 +18,7 @@ interface ExtensionMessage {
   version?: string;
   events?: RawPointerEvent[];
   viewport?: { width: number; height: number };
+  command?: string;
 }
 
 const isExtensionMessage = (event: MessageEvent): event is MessageEvent<ExtensionMessage> =>
@@ -110,4 +112,36 @@ export function startPointerCapture(track: MediaStreamTrack | undefined): Pointe
       return { events, viewport };
     },
   };
+}
+
+/** Commands the floating HUD in the recorded tab can send back to the studio. */
+export type HudCommand = "retake" | "stop" | "pause";
+
+const HUD_COMMANDS: readonly HudCommand[] = ["retake", "stop", "pause"];
+
+/**
+ * Updates the extension's recording HUD (toolbar badge timer, popup controls).
+ * Send `{ recording: false }` when the take ends.
+ */
+export function sendHud(state: HudState | { recording: false }): void {
+  if (typeof window === "undefined") return;
+  send({ type: "hud", state });
+}
+
+/** Shows a short toast in the HUD, e.g. "Retake, -5 s". */
+export function sendHudToast(text: string): void {
+  if (typeof window === "undefined") return;
+  send({ type: "hud-toast", text });
+}
+
+/** Listens for HUD buttons (and the X key in the recorded tab). Returns an unsubscribe function. */
+export function onHudCommand(handler: (command: HudCommand) => void): () => void {
+  if (typeof window === "undefined") return () => undefined;
+  const onMessage = (event: MessageEvent) => {
+    if (!isExtensionMessage(event) || event.data.type !== "command") return;
+    const command = event.data.command as HudCommand;
+    if (HUD_COMMANDS.includes(command)) handler(command);
+  };
+  window.addEventListener("message", onMessage);
+  return () => window.removeEventListener("message", onMessage);
 }
