@@ -20,6 +20,13 @@ const LINES = [
   "session.stop();",
 ];
 
+/** What the demo voice says, word by word (for its captions). */
+const NARRATION = (
+  "Here is how CutStream keeps only the speech. Each frame we check the level against a threshold. " +
+  "Quiet stretches get cut while you record, and frozen screens go too. " +
+  "When you stop, the timeline is already trimmed, so you just export."
+).split(" ");
+
 export function startDemoSimulator(): ActiveCapture {
   if (typeof document === "undefined") {
     throw new CaptureError("The live demo needs a browser.", "unavailable");
@@ -95,19 +102,26 @@ export function startDemoSimulator(): ActiveCapture {
       idleFrozen = false;
       track(paint(drawing, font, elapsed, kind), kind);
     }
+    if (kind === "speak") speak();
 
     raf = requestAnimationFrame(frame);
   };
 
   // Synthetic pointer data, as the browser extension would record it, so the
   // demo can show auto-zoom: a click on each new line, typing at the caret,
-  // and a pointer drifting near the caret.
-  const pointer: Array<{ at: number; x: number; y: number; kind: 0 | 1 | 2 }> = [];
+  // a pointer drifting near the caret, and a save shortcut as each stretch of speech begins.
+  const pointer: Array<{ at: number; x: number; y: number; kind: 0 | 1 | 2 | 5; label?: string }> = [];
   let lastCaretX = -1;
   let lastLine = -1;
   let lastEventAt = 0;
+  let lastKind: DemoSegmentKind | null = null;
   const track = (caret: { x: number; y: number; line: number }, kind: DemoSegmentKind) => {
     const at = Date.now();
+    // A save shortcut as each stretch of speech begins (kept media, so it shows in the edit).
+    if (kind === "speak" && lastKind !== "speak") {
+      pointer.push({ at, x: caret.x / WIDTH, y: caret.y / HEIGHT, kind: 5, label: "⌘S" });
+    }
+    lastKind = kind;
     if (at - lastEventAt < 120) return;
     lastEventAt = at;
     const x = caret.x / WIDTH;
@@ -122,6 +136,20 @@ export function startDemoSimulator(): ActiveCapture {
     lastCaretX = caret.x;
   };
 
+  // The words the demo voice "says", so captions can be shown without a speech model.
+  const spoken: Array<{ at: number; duration: number; text: string }> = [];
+  let nextWordAt = 0;
+  let wordIndex = 0;
+  const speak = () => {
+    const at = Date.now();
+    if (at < nextWordAt) return;
+    const text = NARRATION[wordIndex % NARRATION.length];
+    const duration = 0.18 + text.length * 0.035;
+    spoken.push({ at, duration, text });
+    wordIndex += 1;
+    nextWordAt = at + duration * 1000 + 70;
+  };
+
   paint(drawing, font, 0, "speak");
   raf = requestAnimationFrame(frame);
 
@@ -129,6 +157,7 @@ export function startDemoSimulator(): ActiveCapture {
     source: "demo",
     stream,
     warning: null,
+    spokenWords: () => [...spoken],
     pointerEvents: () => (pointer.length ? { events: [...pointer], viewport: { width: WIDTH, height: HEIGHT } } : null),
     stop() {
       if (stopped) return;

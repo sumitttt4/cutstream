@@ -1,3 +1,6 @@
+import type { FrameEdits } from "@/lib/edit/regions";
+import type { CaptionSettings, Transcript } from "@/lib/captions/captions";
+import type { CameraLayout } from "@/lib/camera/bubble";
 import type { PointerTrack, RawPointerEvent } from "@/lib/zoom/pointer-track";
 import type { ZoomSettings } from "@/lib/zoom/zoom-planner";
 export type StudioPhase = "idle" | "recording" | "review" | "exporting";
@@ -57,6 +60,8 @@ export interface CutTrim {
 export interface KeptSpan {
   start: number;
   end: number;
+  /** Playback speed in the output (speed sections); absent = 1. */
+  speed?: number;
 }
 
 export interface SessionManifest {
@@ -83,12 +88,32 @@ export interface SessionManifest {
   pointer?: PointerTrack;
   /** Auto-zoom choices for this take. */
   zoom?: ZoomSettings;
+  /** Word-timed speech, made on this device (or scripted for the demo). */
+  transcript?: Transcript;
+  /** Caption choices: on/off, style, position and edited cue text. */
+  captions?: CaptionSettings;
+  /** The separate webcam recording, when the camera was on. */
+  camera?: CameraTrackInfo;
+  /** Where and how the webcam bubble is drawn. */
+  cameraLayout?: CameraLayout;
+  /** Crop and blurred areas. */
+  frameEdits?: FrameEdits;
 }
 
 /** Everything needed to open a session in review: media plus the saved envelopes. */
+export interface CameraTrackInfo {
+  /** Seconds into the take when the camera recording started. */
+  offsetSec: number;
+  mimeType: string;
+  width: number;
+  height: number;
+}
+
 export interface SessionData {
   manifest: SessionManifest;
   media: Blob;
+  /** The webcam recording, if any (separate file; the screen media is untouched). */
+  camera?: Blob | null;
   audioEnvelope: Float32Array;
   motionEnvelope: Float32Array;
 }
@@ -100,4 +125,6 @@ export interface ActiveCapture {
   stop: () => void;
   /** Pointer events captured alongside (the demo's synthetic ones). */
   pointerEvents?: () => { events: RawPointerEvent[]; viewport: { width: number; height: number } } | null;
+  /** Scripted words the demo "spoke", with wall-clock times (epoch ms). */
+  spokenWords?: () => Array<{ at: number; duration: number; text: string }>;
 }

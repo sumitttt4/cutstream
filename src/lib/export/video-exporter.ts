@@ -19,11 +19,25 @@ import {
 } from "mediabunny";
 import type { BackgroundChoice } from "@/lib/backgrounds/types";
 import { bakeShadow, composeFrame, context2d, makeCanvas, paintWallpaper } from "@/lib/backgrounds/wallpaper-canvas";
-import { cappedSize } from "@/lib/export/output-size";
+import { DEFAULT_EXPORT_LAYOUT, outputSize, type ExportLayout } from "@/lib/export/aspect";
+import { viewAt, type ViewPlan } from "@/lib/export/view-plan";
+import { outputLength } from "@/lib/edit/speed";
+import { drawShortcut, shortcutAt } from "@/lib/zoom/keystrokes";
 import { framedRect, type FrameStyle, type Rect } from "@/lib/export/frame-layout";
+import {
+  blurActive,
+  croppedSize,
+  isFullFrame,
+  regionToOutput,
+  type BlurRegion,
+  type FrameEdits,
+} from "@/lib/edit/regions";
 import type { KeptSpan } from "@/lib/types";
-import { cameraFor, drawPointerOverlay, planRenders, type CameraPlan } from "@/lib/zoom/camera-plan";
-import { viewRect } from "@/lib/zoom/zoom-planner";
+import { drawPointerOverlay, planRenders, type CameraPlan } from "@/lib/zoom/camera-plan";
+import { cueAt, type CaptionCue, type CaptionPosition, type CaptionStyle } from "@/lib/captions/captions";
+import { captionFontFamily, drawCaption } from "@/lib/captions/draw-caption";
+import { CameraFeed } from "@/lib/camera/camera-feed";
+import { bubbleRect, cameraTime, coverCrop, type CameraLayout } from "@/lib/camera/bubble";
 
 export interface ExportRequest {
   media: Blob;
@@ -36,18 +50,86 @@ export interface ExportRequest {
   frame?: { background: BackgroundChoice; style: FrameStyle } | null;
   /** Auto-zoom and cursor for tab recordings. Absent = no camera moves. */
   camera?: CameraPlan | null;
+  /** Captions to burn in (raw-timed cues). Absent = none. */
+  captions?: BurnedCaptions | null;
+  /** Webcam bubble: the separate camera recording and where to draw it. */
+  webcam?: CameraOverlay | null;
+  /** Output shape and how the recording fills it. Absent = the source's shape. */
+  layout?: ExportLayout;
+  /** Crop and blurred areas. Absent = the whole frame, nothing blurred. */
+  edits?: FrameEdits | null;
+}
+
+export interface CameraOverlay {
+  media: Blob;
+  offsetSec: number;
+  layout: CameraLayout;
+}
+
+type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
+/** Draws the webcam bubble (cover-cropped, clipped to its shape, with a soft ring). */
+function drawBubble(
+  ctx: Ctx2D,
+  rect: Rect,
+  layout: CameraLayout,
+  sourceWidth: number,
+  sourceHeight: number,
+  draw: (sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number) => void,
+): void {
+  if (!(sourceWidth > 0 && sourceHeight > 0)) return;
+  const b = bubbleRect(rect, layout);
+  const crop = coverCrop(sourceWidth, sourceHeight, b.width, b.height);
+  ctx.save();
+  ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
+  ctx.shadowBlur = b.height * 0.12;
+  ctx.shadowOffsetY = b.height * 0.03;
+  ctx.fillStyle = "#000";
+  ctx.beginPath();
+  ctx.roundRect(b.x, b.y, b.width, b.height, b.radius);
+  ctx.fill();
+  ctx.restore();
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(b.x, b.y, b.width, b.height, b.radius);
+  ctx.clip();
+  draw(crop.sx, crop.sy, crop.sw, crop.sh, b.x, b.y, b.width, b.height);
+  ctx.restore();
+  ctx.save();
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+  ctx.lineWidth = Math.max(1, b.height * 0.012);
+  ctx.beginPath();
+  ctx.roundRect(b.x, b.y, b.width, b.height, b.radius);
+  ctx.stroke();
+  ctx.restore();
+}
+
+export interface BurnedCaptions {
+  cues: CaptionCue[];
+  style: CaptionStyle;
+  position: CaptionPosition;
 }
 
 /** A prepared wallpaper plus where the recording goes on it; one per export. */
-interface Framer {
+export interface Framer {
   /** Null: no background, the recording fills the frame. */
   wallpaper: OffscreenCanvas | HTMLCanvasElement | null;
   canvas: OffscreenCanvas | HTMLCanvasElement;
   rect: Rect;
   style: FrameStyle;
   camera: CameraPlan | null;
+  /** Which part of the source shows at each moment (zoom and fill cropping). */
+  view: ViewPlan;
+  captions: BurnedCaptions | null;
+  captionFont: string;
+  /** Webcam overlay; the frame source is filled in per path (decoder or video element). */
+  bubble: { layout: CameraLayout; offsetSec: number; media: Blob } | null;
   sourceWidth: number;
   sourceHeight: number;
+  /** Areas to blur (raw-timed, source-normalised). */
+  blurs: BlurRegion[];
+  /** Small canvas the blur passes through. */
+  scratch: OffscreenCanvas | HTMLCanvasElement | null;
 }
 
 const FULL_FRAME_STYLE: FrameStyle = { padding: 0, radius: 0, shadow: false };
@@ -62,35 +144,149 @@ function drawCameraFrame(
   rect: Rect,
   t: number,
   draw: (sx: number, sy: number, sw: number, sh: number) => void,
+  bubbleDraw?: (ctx: Ctx2D, rect: Rect) => void,
 ): void {
-  if (!framer.camera) {
-    draw(0, 0, framer.sourceWidth, framer.sourceHeight);
-    return;
+  const view = viewAt(framer.view, t);
+  draw(
+    view.x * framer.sourceWidth,
+    view.y * framer.sourceHeight,
+    view.w * framer.sourceWidth,
+    view.h * framer.sourceHeight,
+  );
+  if (framer.scratch) {
+    for (const region of framer.blurs) {
+      if (!blurActive(region, t)) continue;
+      const area = regionToOutput(region.rect, view, rect);
+      if (area) blurArea(ctx, framer.scratch, area);
+    }
   }
-  const camera = cameraFor(framer.camera, t);
-  const view = viewRect(camera, framer.sourceWidth, framer.sourceHeight);
-  draw(view.sx, view.sy, view.sw, view.sh);
-  drawPointerOverlay(ctx, framer.camera, t, camera, rect);
+  if (framer.camera) drawPointerOverlay(ctx, framer.camera, t, view, rect);
+  bubbleDraw?.(ctx, rect);
+  const press = framer.camera?.shortcuts ? shortcutAt(framer.camera.shortcuts, t) : null;
+  if (press) {
+    // Opposite the captions when they sit at the bottom.
+    const position = framer.captions?.position === "bottom" ? "top" : "bottom";
+    drawShortcut(ctx, rect, press.label, press.opacity, position, framer.captionFont);
+  }
+  if (framer.captions) {
+    const cue = cueAt(framer.captions.cues, t);
+    if (cue) drawCaption(ctx, rect, cue.text, framer.captions.style, framer.captions.position, framer.captionFont);
+  }
 }
 
-async function prepareFramer(
-  frame: ExportRequest["frame"],
-  width: number,
-  height: number,
-  sourceWidth: number,
-  sourceHeight: number,
-  cameraPlan: CameraPlan | null = null,
-): Promise<Framer | null> {
+/** Composes one screen frame (wallpaper, view, cursor, webcam bubble, caption) onto the framer's canvas. */
+export async function composeSample(
+  framer: Framer,
+  ctx: Ctx2D,
+  sample: VideoSample,
+  rawTime: number,
+  cameraFeed: CameraFeed | null,
+): Promise<void> {
+  const bubble = framer.bubble;
+  const cameraFrame = cameraFeed && bubble ? await cameraFeed.frameAt(cameraTime(rawTime, bubble.offsetSec)) : null;
+  composeFrame(ctx, framer.wallpaper, framer.rect, framer.style, (c, r) =>
+    drawCameraFrame(
+      framer,
+      c,
+      r,
+      rawTime,
+      (sx, sy, sw, sh) => sample.draw(c, sx, sy, sw, sh, r.x, r.y, r.width, r.height),
+      cameraFrame && bubble && cameraFeed
+        ? (bc, br) =>
+            drawBubble(bc, br, bubble.layout, cameraFeed.width, cameraFeed.height, (sx, sy, sw, sh, dx, dy, dw, dh) =>
+              cameraFrame.draw(bc, sx, sy, sw, sh, dx, dy, dw, dh),
+            )
+        : undefined,
+    ),
+  );
+}
+
+export interface FramerOptions {
+  frame?: ExportRequest["frame"];
+  width: number;
+  height: number;
+  sourceWidth: number;
+  sourceHeight: number;
+  camera?: CameraPlan | null;
+  captions?: BurnedCaptions | null;
+  webcam?: CameraOverlay | null;
+  layout?: ExportLayout;
+  edits?: FrameEdits | null;
+  /** Always return a framer (GIF), even when frames could be copied untouched. */
+  always?: boolean;
+}
+
+export async function prepareFramer({
+  frame = null,
+  width,
+  height,
+  sourceWidth,
+  sourceHeight,
+  camera: cameraPlan = null,
+  captions: captionPlan = null,
+  webcam: cameraOverlay = null,
+  layout = DEFAULT_EXPORT_LAYOUT,
+  edits = null,
+  always = false,
+}: FramerOptions): Promise<Framer | null> {
+  const crop = edits?.crop && !isFullFrame(edits.crop) ? edits.crop : null;
+  const blurs = edits?.blurs ?? [];
+  const shaped = croppedSize(sourceWidth, sourceHeight, crop);
+  const outputRatio = width / height;
+  const reshaped = Math.abs(outputRatio - shaped.width / Math.max(1, shaped.height)) > 0.01;
+  const fill = reshaped && layout.fit === "fill";
+  const bubble = cameraOverlay && cameraOverlay.layout.enabled ? cameraOverlay : null;
   const camera = planRenders(cameraPlan) ? cameraPlan : null;
+  const captions = captionPlan && captionPlan.cues.length > 0 ? captionPlan : null;
   const wallpaper =
     frame && frame.background.kind !== "none" ? await paintWallpaper(frame.background, width, height) : null;
-  if (!wallpaper && !camera) return null;
+  const plain = !wallpaper && !camera && !captions && !bubble && !reshaped && !crop && blurs.length === 0;
+  if (!always && plain) return null;
   const style = wallpaper && frame ? frame.style : FULL_FRAME_STYLE;
-  const rect = wallpaper
-    ? framedRect(width, height, sourceWidth, sourceHeight, style.padding)
-    : { x: 0, y: 0, width, height };
+  // Fill: the recording takes the output's shape. Fit: its own (cropped) shape, letterboxed.
+  const shapeWidth = fill ? width : shaped.width;
+  const shapeHeight = fill ? height : shaped.height;
+  const rect = framedRect(width, height, shapeWidth, shapeHeight, wallpaper ? style.padding : 0);
   if (wallpaper) bakeShadow(wallpaper, rect, style);
-  return { wallpaper, canvas: makeCanvas(width, height), rect, style, camera, sourceWidth, sourceHeight };
+  return {
+    wallpaper,
+    canvas: makeCanvas(width, height),
+    rect,
+    style,
+    camera,
+    view: { camera, fill: fill ? { ratio: outputRatio, sourceWidth, sourceHeight } : null, crop },
+    captions,
+    captionFont: captionFontFamily(),
+    bubble: bubble ? { layout: bubble.layout, offsetSec: bubble.offsetSec, media: bubble.media } : null,
+    sourceWidth,
+    sourceHeight,
+    blurs,
+    scratch: blurs.length > 0 ? makeCanvas(64, 64) : null,
+  };
+}
+
+/**
+ * Blurs an output area in place: shrink it into a small canvas, then stretch it
+ * back with smoothing. Strong enough that text underneath can't be read, and
+ * works in every browser (no canvas filter support needed).
+ */
+function blurArea(ctx: Ctx2D, scratch: OffscreenCanvas | HTMLCanvasElement, area: Rect): void {
+  const small = context2d(scratch);
+  const w = Math.max(2, Math.round(area.width / 14));
+  const h = Math.max(2, Math.round(area.height / 14));
+  if (scratch.width < w || scratch.height < h) {
+    scratch.width = Math.max(scratch.width, w);
+    scratch.height = Math.max(scratch.height, h);
+  }
+  small.imageSmoothingEnabled = true;
+  small.imageSmoothingQuality = "low";
+  small.clearRect(0, 0, w, h);
+  small.drawImage(ctx.canvas, area.x, area.y, area.width, area.height, 0, 0, w, h);
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(scratch, 0, 0, w, h, area.x, area.y, area.width, area.height);
+  ctx.restore();
 }
 
 export interface ExportedVideo {
@@ -136,6 +332,10 @@ async function exportWithWebCodecs({
   maxHeight = null,
   frame = null,
   camera = null,
+  captions = null,
+  webcam = null,
+  layout = DEFAULT_EXPORT_LAYOUT,
+  edits = null,
 }: ExportRequest): Promise<ExportedVideo> {
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(media) });
   try {
@@ -145,8 +345,29 @@ async function exportWithWebCodecs({
     const decodableAudio = audioTrack && (await audioTrack.canDecode()) ? audioTrack : null;
 
     const source = { width: await videoTrack.getCodedWidth(), height: await videoTrack.getCodedHeight() };
-    const { width, height } = cappedSize(source.width, source.height, maxHeight);
-    const framer = await prepareFramer(frame, width, height, source.width, source.height, camera);
+    const shaped = croppedSize(source.width, source.height, edits?.crop ?? null);
+    const { width, height } = outputSize(shaped.width, shaped.height, layout.aspect, maxHeight);
+    const framer = await prepareFramer({
+      frame,
+      width,
+      height,
+      sourceWidth: source.width,
+      sourceHeight: source.height,
+      camera,
+      captions,
+      webcam,
+      layout,
+      edits,
+    });
+    // Webcam frames come from their own decoder, stepped along with the screen frames.
+    let cameraFeed: CameraFeed | null = null;
+    if (framer?.bubble) {
+      cameraFeed = new CameraFeed(framer.bubble.media);
+      if (!(await cameraFeed.open().catch(() => false))) {
+        await cameraFeed.dispose();
+        cameraFeed = null;
+      }
+    }
     // With a wallpaper the frames are composed at output size, so the encoder never resizes.
     const resize = !framer && (width !== source.width || height !== source.height);
     const channels = decodableAudio ? await decodableAudio.getNumberOfChannels() : 0;
@@ -178,7 +399,7 @@ async function exportWithWebCodecs({
 
     try {
       await output.start();
-      const total = kept.reduce((sum, span) => sum + (span.end - span.start), 0);
+      const total = outputLength(kept);
       const videoSink = new VideoSampleSink(videoTrack);
       const audioSink = decodableAudio ? new AudioBufferSink(decodableAudio) : null;
       let cursor = 0;
@@ -192,7 +413,7 @@ async function exportWithWebCodecs({
       for (const span of kept) {
         const offset = cursor;
         await Promise.all([
-          copyVideo(videoSink, videoSource, span, offset, signal, framer, (done) => {
+          copyVideo(videoSink, videoSource, span, offset, signal, framer, cameraFeed, (done) => {
             videoDone = offset + done;
             report();
           }),
@@ -203,7 +424,7 @@ async function exportWithWebCodecs({
               })
             : Promise.resolve(),
         ]);
-        cursor += span.end - span.start;
+        cursor += (span.end - span.start) / (span.speed ?? 1);
       }
 
       if (signal.aborted) throw new ExportCancelled();
@@ -225,6 +446,7 @@ async function exportWithWebCodecs({
       throw error;
     } finally {
       signal.removeEventListener("abort", onAbort);
+      await cameraFeed?.dispose();
     }
   } finally {
     input.dispose();
@@ -277,25 +499,29 @@ async function copyVideo(
   offset: number,
   signal: AbortSignal,
   framer: Framer | null,
+  cameraFeed: CameraFeed | null,
   progress: (seconds: number) => void,
 ): Promise<void> {
   const length = span.end - span.start;
+  const speed = span.speed ?? 1;
   const ctx = framer ? context2d(framer.canvas) : null;
+  // Sped-up spans would otherwise pack 2-8x the frames into the output; keep at most 60 fps.
+  let lastOut = -Infinity;
   for await (const sample of sink.samples(span.start, span.end)) {
     try {
       if (signal.aborted) throw new ExportCancelled();
       const local = Math.max(0, sample.timestamp - span.start);
       if (local >= length) continue;
       const until = Math.min(length, sample.timestamp + sample.duration - span.start);
-      const timestamp = offset + local;
-      const duration = Math.max(1 / 240, until - local);
+      const timestamp = offset + local / speed;
+      if (speed !== 1 && timestamp - lastOut < 1 / 60 - 1e-6) {
+        progress(until / speed);
+        continue;
+      }
+      lastOut = timestamp;
+      const duration = Math.max(1 / 240, (until - local) / speed);
       if (framer && ctx) {
-        const rawTime = sample.timestamp;
-        composeFrame(ctx, framer.wallpaper, framer.rect, framer.style, (c, r) =>
-          drawCameraFrame(framer, c, r, rawTime, (sx, sy, sw, sh) =>
-            sample.draw(c, sx, sy, sw, sh, r.x, r.y, r.width, r.height),
-          ),
-        );
+        await composeSample(framer, ctx, sample, sample.timestamp, cameraFeed);
         const framed = new VideoSample(framer.canvas, { timestamp, duration });
         try {
           await source.add(framed);
@@ -307,12 +533,12 @@ async function copyVideo(
         sample.setDuration(duration);
         await source.add(sample);
       }
-      progress(until);
+      progress(until / speed);
     } finally {
       sample.close();
     }
   }
-  progress(length);
+  progress(length / speed);
 }
 
 /**
@@ -328,6 +554,16 @@ async function copyAudio(
   signal: AbortSignal,
   progress: (seconds: number) => void,
 ): Promise<void> {
+  const speed = span.speed ?? 1;
+  if (speed !== 1) {
+    // Sped-up stretches are silent (no chipmunk audio); keep the track in sync.
+    const length = Math.round(((span.end - span.start) / speed) * sampleRate);
+    if (channels > 0 && length > 0) {
+      await source.add(new AudioBuffer({ length, numberOfChannels: channels, sampleRate }));
+    }
+    progress((span.end - span.start) / speed);
+    return;
+  }
   const expected = Math.round((span.end - span.start) * sampleRate);
   let written = 0;
   for await (const { buffer, timestamp } of sink.buffers(span.start, span.end)) {
@@ -370,6 +606,10 @@ async function exportWithMediaRecorder({
   maxHeight = null,
   frame = null,
   camera = null,
+  captions = null,
+  webcam = null,
+  layout = DEFAULT_EXPORT_LAYOUT,
+  edits = null,
 }: ExportRequest): Promise<ExportedVideo> {
   if (typeof MediaRecorder === "undefined") throw new Error("This browser cannot export video.");
   const url = URL.createObjectURL(media);
@@ -380,17 +620,63 @@ async function exportWithMediaRecorder({
   await waitFor(video, "loadeddata", signal);
 
   const canvas = document.createElement("canvas");
-  const size = cappedSize(video.videoWidth || 1280, video.videoHeight || 720, maxHeight);
+  const shaped = croppedSize(video.videoWidth || 1280, video.videoHeight || 720, edits?.crop ?? null);
+  const size = outputSize(shaped.width, shaped.height, layout.aspect, maxHeight);
   canvas.width = size.width;
   canvas.height = size.height;
   const ctx = canvas.getContext("2d", { alpha: false });
   if (!ctx) throw new Error("Could not create the export canvas.");
-  const framer = await prepareFramer(frame, canvas.width, canvas.height, video.videoWidth, video.videoHeight, camera);
+  const framer = await prepareFramer({
+    frame,
+    width: canvas.width,
+    height: canvas.height,
+    sourceWidth: video.videoWidth,
+    sourceHeight: video.videoHeight,
+    camera,
+    captions,
+    webcam,
+    layout,
+    edits,
+  });
+  // Webcam: a second element kept on the take's clock (this path plays in real time).
+  let cameraVideo: HTMLVideoElement | null = null;
+  let cameraUrl: string | null = null;
+  if (framer?.bubble) {
+    cameraUrl = URL.createObjectURL(framer.bubble.media);
+    cameraVideo = document.createElement("video");
+    cameraVideo.src = cameraUrl;
+    cameraVideo.muted = true;
+    cameraVideo.playsInline = true;
+    cameraVideo.preload = "auto";
+    await waitFor(cameraVideo, "loadeddata", signal).catch(() => {
+      cameraVideo = null;
+    });
+  }
+  const syncCamera = () => {
+    if (!cameraVideo || !framer?.bubble) return;
+    const target = cameraTime(video.currentTime, framer.bubble.offsetSec);
+    if (Math.abs(cameraVideo.currentTime - target) > 0.25) cameraVideo.currentTime = target;
+    if (video.paused && !cameraVideo.paused) cameraVideo.pause();
+    if (!video.paused && cameraVideo.paused) void cameraVideo.play().catch(() => undefined);
+  };
   const paint = () => {
     if (framer) {
+      syncCamera();
+      const cam = cameraVideo;
+      const bubble = framer.bubble;
       composeFrame(ctx, framer.wallpaper, framer.rect, framer.style, (c, r) =>
-        drawCameraFrame(framer, c, r, video.currentTime, (sx, sy, sw, sh) =>
-          c.drawImage(video, sx, sy, sw, sh, r.x, r.y, r.width, r.height),
+        drawCameraFrame(
+          framer,
+          c,
+          r,
+          video.currentTime,
+          (sx, sy, sw, sh) => c.drawImage(video, sx, sy, sw, sh, r.x, r.y, r.width, r.height),
+          cam && bubble
+            ? (bc, br) =>
+                drawBubble(bc, br, bubble.layout, cam.videoWidth, cam.videoHeight, (sx, sy, sw, sh, dx, dy, dw, dh) =>
+                  bc.drawImage(cam, sx, sy, sw, sh, dx, dy, dw, dh),
+                )
+            : undefined,
         ),
       );
     } else {
@@ -400,7 +686,9 @@ async function exportWithMediaRecorder({
 
   const audio = new AudioContext();
   const destination = audio.createMediaStreamDestination();
-  audio.createMediaElementSource(video).connect(destination);
+  // A gain node mutes sped-up spans (they play faster, silently, like the WebCodecs path).
+  const gain = audio.createGain();
+  audio.createMediaElementSource(video).connect(gain).connect(destination);
   const stream = new MediaStream([
     ...canvas.captureStream(30).getVideoTracks(),
     ...destination.stream.getAudioTracks(),
@@ -421,14 +709,17 @@ async function exportWithMediaRecorder({
     requestAnimationFrame(draw);
   };
 
-  const total = kept.reduce((sum, span) => sum + (span.end - span.start), 0);
+  const total = outputLength(kept);
   let done = 0;
   try {
     await audio.resume();
     draw();
     for (const [index, span] of kept.entries()) {
+      const speed = span.speed ?? 1;
       video.currentTime = span.start;
       await waitFor(video, "seeked", signal);
+      video.playbackRate = speed;
+      gain.gain.value = speed === 1 ? 1 : 0;
       paint();
       if (index === 0) recorder.start(1000);
       else recorder.resume();
@@ -436,7 +727,7 @@ async function exportWithMediaRecorder({
       await new Promise<void>((resolve, reject) => {
         const tick = () => {
           if (signal.aborted) return reject(new ExportCancelled());
-          onProgress(Math.min(0.99, (done + Math.max(0, video.currentTime - span.start)) / total));
+          onProgress(Math.min(0.99, (done + Math.max(0, video.currentTime - span.start) / speed) / total));
           if (video.currentTime >= span.end || video.ended) return resolve();
           requestAnimationFrame(tick);
         };
@@ -444,7 +735,7 @@ async function exportWithMediaRecorder({
       });
       video.pause();
       recorder.pause();
-      done += span.end - span.start;
+      done += (span.end - span.start) / speed;
     }
     const stopped = new Promise((resolve) => recorder.addEventListener("stop", resolve, { once: true }));
     recorder.stop();
@@ -463,6 +754,8 @@ async function exportWithMediaRecorder({
     throw signal.aborted ? new ExportCancelled() : error;
   } finally {
     drawing = false;
+    cameraVideo?.pause();
+    if (cameraUrl) URL.revokeObjectURL(cameraUrl);
     video.pause();
     video.removeAttribute("src");
     video.load();

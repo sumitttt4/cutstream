@@ -1,12 +1,10 @@
 "use client";
 
-import { ProTag } from "@/components/licence-dialog";
 import { RangeSlider } from "@/components/range-slider";
 import { Button } from "@/components/ui/button";
 import { useCameraPlan } from "@/components/use-camera-plan";
 import { formatElapsed } from "@/lib/format-elapsed";
 import { DEFAULT_ZOOM, ZOOM_SCALE_LIMITS } from "@/lib/zoom/zoom-planner";
-import { useLicenceStore } from "@/store/use-licence-store";
 import { useStudioStore } from "@/store/use-studio-store";
 
 /** Where people get the browser extension (Chrome Web Store listing). */
@@ -20,8 +18,7 @@ export function AutoZoomPanel({ onJump }: { onJump: (time: number) => void }) {
   const zoom = useStudioStore((state) => state.zoom);
   const setZoom = useStudioStore((state) => state.setZoom);
   const busy = useStudioStore((state) => state.exportState.status === "running");
-  const openLicence = useLicenceStore((state) => state.openDialog);
-  const { plan, allowed } = useCameraPlan();
+  const { plan } = useCameraPlan();
 
   if (!plan) {
     return (
@@ -31,7 +28,7 @@ export function AutoZoomPanel({ onJump }: { onJump: (time: number) => void }) {
         </h2>
         <p className="text-xs leading-5 text-muted-foreground">
           Record a Chrome tab with the CutStream extension installed and the take zooms in on your clicks and typing,
-          with a smooth cursor.
+          with a smooth cursor and your keyboard shortcuts.
         </p>
         {EXTENSION_URL ? (
           <a
@@ -58,35 +55,26 @@ export function AutoZoomPanel({ onJump }: { onJump: (time: number) => void }) {
       <div className="flex h-8 items-center justify-between gap-2">
         <h2 id="zoom-title" className="flex items-center gap-2 text-sm font-semibold tracking-[-0.01em]">
           Auto-zoom
-          {allowed ? null : <ProTag />}
         </h2>
         <span className="font-num text-xs tabular-nums text-muted-foreground">
           {plan.segments.length} {plan.segments.length === 1 ? "zoom" : "zooms"}
         </span>
       </div>
 
-      {allowed ? null : (
-        <div className="flex flex-col gap-3 rounded-control border border-amber/25 bg-amber/[0.06] p-3.5">
-          <p className="text-sm leading-6 text-ink">
-            This take has <span className="font-num font-semibold text-amber">{plan.segments.length}</span> zoom
-            {plan.segments.length === 1 ? "" : "s"} on your clicks and typing, ready to apply.
-          </p>
-          <Button
-            size="lg"
-            variant="default"
-            className="w-full"
-            onClick={() => openLicence(true, "Auto-zoom is part of Pro.")}
-          >
-            Unlock auto-zoom
-          </Button>
-        </div>
-      )}
-
-      <div className={`flex flex-col gap-4 ${allowed ? "" : "pointer-events-none opacity-45"}`} inert={!allowed}>
-        <div className="grid grid-cols-2 gap-2">
+      <div className="flex flex-col gap-4">
+        <div className="grid grid-cols-3 gap-2">
           <Switch label="Zoom" checked={zoom.enabled} disabled={busy} onChange={(enabled) => setZoom({ enabled })} />
           <Switch label="Cursor" checked={zoom.cursor} disabled={busy} onChange={(cursor) => setZoom({ cursor })} />
+          <Switch
+            label="Keys"
+            checked={zoom.keystrokes !== false}
+            disabled={busy}
+            onChange={(keystrokes) => setZoom({ keystrokes })}
+          />
         </div>
+        <p className="-mt-2 text-xs leading-5 text-muted-foreground">
+          Keys shows shortcuts like ⌘S over the video. Typed text is never recorded.
+        </p>
         <RangeSlider
           label="Zoom level"
           value={zoom.scale}

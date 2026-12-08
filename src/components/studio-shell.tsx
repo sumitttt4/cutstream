@@ -12,14 +12,15 @@ import { startRecordingSession, type RecordingSession } from "@/lib/capture/reco
 import { getCaptureResourceSnapshot, subscribeCaptureResources } from "@/lib/capture/resources";
 import { detectExtension, startPointerCapture, type PointerCapture } from "@/lib/capture/extension-bridge";
 import { startScreenCapture } from "@/lib/capture/screen-capture";
-import { saveManifest } from "@/lib/storage/opfs-store";
+import { saveCameraMedia, saveManifest } from "@/lib/storage/opfs-store";
+import type { MediaClock } from "@/lib/capture/media-clock";
+import { startCameraRecorder, type CameraRecorder } from "@/lib/capture/camera-recorder";
+import { useCameraStore } from "@/store/use-camera-store";
 import { buildPointerTrack } from "@/lib/zoom/pointer-track";
 import { deleteSession, listSessions, loadSession } from "@/lib/storage/opfs-store";
 import type { ActiveCapture, SessionManifest } from "@/lib/types";
 import { useStudioStore } from "@/store/use-studio-store";
 import { Button } from "@/components/ui/button";
-import { autoCutAllowed } from "@/lib/licence/plan";
-import { bootLicence, useLicenceStore } from "@/store/use-licence-store";
 
 export function StudioShell() {
   const phase = useStudioStore((state) => state.phase);
@@ -44,6 +45,10 @@ export function StudioShell() {
   const recordingRef = useRef<RecordingSession | null>(null);
   const tokenRef = useRef(0);
   const pointerRef = useRef<PointerCapture | null>(null);
+  const cameraRef = useRef<CameraRecorder | null>(null);
+  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
+  // The take's clock (pauses removed), for the on-screen timer.
+  const [clock, setClock] = useState<MediaClock | null>(null);
   /** Version of the CutStream extension in this browser, or null. */
   const [extensionVersion, setExtensionVersion] = useState<string | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -89,6 +94,10 @@ export function StudioShell() {
     const recording = recordingRef.current;
     const collected = pointerRef.current?.stop() ?? capture?.pointerEvents?.() ?? null;
     pointerRef.current = null;
+    const camera = cameraRef.current;
+    cameraRef.current = null;
+    setCameraStream(null);
+    setClock(null);
     sessionRef.current = null;
     recordingRef.current = null;
     setBusy(false);
@@ -97,6 +106,7 @@ export function StudioShell() {
 
     if (!recording) {
       capture?.stop();
+      void camera?.stop();
       end();
       return;
     }
@@ -105,14 +115,46 @@ export function StudioShell() {
     try {
       let data = await recording.finish(useStudioStore.getState().rules);
       capture?.stop();
+      // Wall-clock events land on the media timeline; anything from a pause is dropped.
+      const toMedia = (epochMs: number) => recording.clock.mediaAtEpoch(epochMs, performance.timeOrigin);
       // Tab recordings with the extension: keep the pointer track for auto-zoom.
       const pointer = collected
-        ? buildPointerTrack(collected.events, recording.mediaEpochMs, data.manifest.rawDurationSec, collected.viewport)
+        ? buildPointerTrack(collected.events, toMedia, data.manifest.rawDurationSec, collected.viewport)
         : null;
-      if (pointer) {
-        data = { ...data, manifest: { ...data.manifest, pointer } };
-        void saveManifest(data.manifest).catch(() => undefined);
+      if (pointer) data = { ...data, manifest: { ...data.manifest, pointer } };
+      // The demo's scripted narration doubles as its transcript.
+      const spoken = capture?.spokenWords?.() ?? [];
+      if (spoken.length) {
+        const words = spoken
+          .map((word) => ({ start: toMedia(word.at), duration: word.duration, text: word.text }))
+          .filter((word): word is { start: number; duration: number; text: string } => word.start !== null)
+          .map((word) => ({ start: word.start, end: word.start + word.duration, text: word.text }))
+          .filter((word) => word.start >= 0 && word.end <= data.manifest.rawDurationSec + 0.5);
+        data = {
+          ...data,
+          manifest: { ...data.manifest, transcript: { version: 1, model: "script", language: "en", words } },
+        };
       }
+      // The webcam was recorded as its own file; keep it with the take.
+      if (camera) {
+        const cameraMedia = await camera.stop().catch(() => null);
+        if (cameraMedia && cameraMedia.size > 0) {
+          // The camera pauses with the screen, so after its start both share the same gaps.
+          const { origin } = recording.clock;
+          const info = {
+            offsetSec:
+              camera.startedAt < origin
+                ? (camera.startedAt - origin) / 1000
+                : recording.clock.elapsedSec(camera.startedAt),
+            mimeType: camera.mimeType,
+            width: camera.width,
+            height: camera.height,
+          };
+          data = { ...data, camera: cameraMedia, manifest: { ...data.manifest, camera: info } };
+          await saveCameraMedia(data.manifest.id, cameraMedia, camera.extension).catch(() => undefined);
+        }
+      }
+      if (pointer || spoken.length || camera) void saveManifest(data.manifest).catch(() => undefined);
       if (data.media.size === 0) {
         end();
         setNotice("The take was too short to keep.");
@@ -122,6 +164,7 @@ export function StudioShell() {
       setRecoverable(null);
     } catch (finishError) {
       capture?.stop();
+      void camera?.stop();
       end();
       setError(`The take could not be finished: ${captureErrorMessage(finishError)}`);
     } finally {
@@ -143,6 +186,23 @@ export function StudioShell() {
       if (capture.warning) setNotice(capture.warning);
       setRecoverable(null);
 
+      // Webcam, when switched on: its own recording, on the same clock as the screen.
+      if (capture.source === "screen" && useCameraStore.getState().wanted) {
+        void startCameraRecorder().then(
+          (camera) => {
+            if (sessionRef.current !== capture) {
+              void camera.stop();
+              return;
+            }
+            cameraRef.current = camera;
+            // Paused while the camera was starting: hold it too.
+            if (recordingRef.current?.clock.paused) camera.pause();
+            setCameraStream(camera.stream);
+          },
+          () => setNotice("The camera could not start, so this take is screen only."),
+        );
+      }
+
       const token = tokenRef.current;
       void startRecordingSession(capture, useStudioStore.getState().rules)
         .then((recording) => {
@@ -151,6 +211,7 @@ export function StudioShell() {
             return;
           }
           recordingRef.current = recording;
+          setClock(recording.clock);
           if (!recording.persistent) {
             setNotice("Session storage is unavailable, so this take is kept in memory only.");
           }
@@ -219,14 +280,24 @@ export function StudioShell() {
     const recording = recordingRef.current;
     if (!recording) return;
     recording.markRetake();
-    setLive(recording.snapshot(useStudioStore.getState().rules, liveAutoCut()));
+    setLive(recording.snapshot(useStudioStore.getState().rules));
   }, [setLive]);
 
   const toggleManual = useCallback(() => {
     const recording = recordingRef.current;
     if (!recording) return;
     recording.toggleManual();
-    setLive(recording.snapshot(useStudioStore.getState().rules, liveAutoCut()));
+    setLive(recording.snapshot(useStudioStore.getState().rules));
+  }, [setLive]);
+
+  const togglePause = useCallback(() => {
+    const recording = recordingRef.current;
+    if (!recording) return;
+    const paused = recording.togglePause();
+    // The webcam is its own recording: pause it in step with the screen.
+    if (paused) cameraRef.current?.pause();
+    else cameraRef.current?.resume();
+    setLive(recording.snapshot(useStudioStore.getState().rules));
   }, [setLive]);
 
   const recover = useCallback(
@@ -244,9 +315,6 @@ export function StudioShell() {
     },
     [openReview, setError],
   );
-
-  // Load this browser's Pro licence (and recheck it once a day).
-  useEffect(() => bootLicence(), []);
 
   // The extension adds auto-zoom to tab recordings; note whether it's here.
   useEffect(() => {
@@ -306,7 +374,7 @@ export function StudioShell() {
     if (phase !== "recording") return;
     const tick = () => {
       const recording = recordingRef.current;
-      if (recording) setLive(recording.snapshot(rules, liveAutoCut()));
+      if (recording) setLive(recording.snapshot(rules));
     };
     tick();
     const id = window.setInterval(tick, 250);
@@ -328,11 +396,14 @@ export function StudioShell() {
       } else if (key === "m") {
         event.preventDefault();
         toggleManual();
+      } else if (key === "p") {
+        event.preventDefault();
+        togglePause();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [phase, retake, stop, toggleManual]);
+  }, [phase, retake, stop, toggleManual, togglePause]);
 
   useEffect(() => {
     if (!notice) return;
@@ -360,6 +431,7 @@ export function StudioShell() {
         busy={busy}
         finishing={finishing}
         recovered={review?.recovered ?? false}
+        paused={phase === "recording" && live?.paused === true}
         onRecord={record}
         onDemo={demo}
         onStop={() => void stop()}
@@ -387,6 +459,7 @@ export function StudioShell() {
               stream={stream}
               source={source}
               startedAt={startedAt}
+              clock={clock}
               warning={warning}
               playbackBlocked={playbackBlocked}
               finishing={finishing}
@@ -394,8 +467,12 @@ export function StudioShell() {
               onRecord={record}
               onDemo={demo}
               busy={busy}
+              cameraStream={cameraStream}
+              paused={phase === "recording" && live?.paused === true}
             />
-            {phase === "recording" ? <LiveControlBar live={live} onRetake={retake} onManual={toggleManual} /> : null}
+            {phase === "recording" ? (
+              <LiveControlBar live={live} onRetake={retake} onManual={toggleManual} onPause={togglePause} />
+            ) : null}
           </>
         )}
       </main>
@@ -451,9 +528,4 @@ function readDebugDuringRender() {
 
 function readIsolationDuringRender() {
   return "Checking isolation";
-}
-
-/** Whether live auto-cut applies right now: Pro, or the scripted demo. */
-function liveAutoCut(): boolean {
-  return autoCutAllowed(useLicenceStore.getState().plan, useStudioStore.getState().source);
 }

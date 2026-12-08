@@ -1,11 +1,12 @@
 /**
  * Everything needed to render auto-zoom for one take, derived from its
- * manifest, the user's zoom settings and whether the feature is allowed.
+ * manifest and the user's zoom settings.
  * Used by the review preview and the exporter, so both agree.
  */
 
 import { buildCursorPath, cursorAt, ripplesAt, type CursorPath } from "@/lib/zoom/cursor-path";
-import { decodeSamples, type PointerTrack } from "@/lib/zoom/pointer-track";
+import { decodeSamples, decodeShortcuts, type PointerTrack } from "@/lib/zoom/pointer-track";
+import type { ShortcutPress } from "@/lib/zoom/keystrokes";
 import {
   activeSegments,
   cameraAt,
@@ -23,28 +24,31 @@ export interface CameraPlan {
   active: ZoomSegment[];
   scale: number;
   cursor: CursorPath | null;
+  /** Keyboard shortcuts to show; null when off, not allowed, or none were pressed. */
+  shortcuts: ShortcutPress[] | null;
 }
 
 export function buildCameraPlan(
   pointer: PointerTrack | undefined,
   durationSec: number,
   settings: ZoomSettings,
-  allowed: boolean,
 ): CameraPlan | null {
   const samples = decodeSamples(pointer);
-  if (samples.length === 0) return null;
-  const segments = planZooms(samples, durationSec);
+  const presses = settings.keystrokes !== false ? decodeShortcuts(pointer) : [];
+  if (samples.length === 0 && presses.length === 0) return null;
+  const segments = samples.length ? planZooms(samples, durationSec) : [];
   return {
     segments,
-    active: allowed ? activeSegments(segments, settings) : [],
+    active: activeSegments(segments, settings),
     scale: clampScale(settings.scale),
-    cursor: allowed && settings.cursor ? buildCursorPath(samples, durationSec) : null,
+    cursor: settings.cursor && samples.length ? buildCursorPath(samples, durationSec) : null,
+    shortcuts: presses.length ? presses : null,
   };
 }
 
 /** True when the plan changes any frame (so export must compose frames). */
 export function planRenders(plan: CameraPlan | null): plan is CameraPlan {
-  return plan !== null && (plan.active.length > 0 || plan.cursor !== null);
+  return plan !== null && (plan.active.length > 0 || plan.cursor !== null || plan.shortcuts !== null);
 }
 
 export function cameraFor(plan: CameraPlan, t: number): CameraState {
@@ -69,17 +73,16 @@ export function drawPointerOverlay(
   ctx: Ctx,
   plan: CameraPlan,
   t: number,
-  camera: CameraState,
+  view: { x: number; y: number; w: number; h: number },
   rect: { x: number; y: number; width: number; height: number },
 ): void {
   if (!plan.cursor) return;
-  const view = normalisedView(camera);
   const map = (p: { x: number; y: number }) => ({
     x: rect.x + ((p.x - view.x) / view.w) * rect.width,
     y: rect.y + ((p.y - view.y) / view.h) * rect.height,
   });
   // Cursor size follows the recording's size and the zoom, like a real pointer would.
-  const unit = (Math.min(rect.width, rect.height) / 720) * Math.max(1, camera.scale) * 0.85;
+  const unit = (Math.min(rect.width, rect.height) / 720) * Math.max(1, 1 / view.h) * 0.85;
 
   for (const ripple of ripplesAt(plan.cursor, t)) {
     const at = map(ripple);
@@ -121,4 +124,20 @@ export function drawPointerOverlay(
   ctx.lineJoin = "round";
   ctx.stroke();
   ctx.restore();
+}
+
+/** Cursor position averaged over about a second, for calm "fill" framing that follows the action. */
+export function followFocus(plan: CameraPlan | null, t: number): { x: number; y: number } | null {
+  if (!plan?.cursor) return null;
+  let x = 0;
+  let y = 0;
+  let n = 0;
+  for (let dt = -0.6; dt <= 0.6001; dt += 0.1) {
+    const point = cursorAt(plan.cursor, t + dt);
+    if (!point) continue;
+    x += point.x;
+    y += point.y;
+    n += 1;
+  }
+  return n ? { x: x / n, y: y / n } : null;
 }

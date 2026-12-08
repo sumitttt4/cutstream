@@ -253,7 +253,8 @@ export function drawTimelineStatic(ctx: CanvasRenderingContext2D, scene: Timelin
   for (const span of scene.kept) {
     if (!visible(span.start, span.end)) continue;
     const box = clipBox(toX(span.start), toX(span.end), width);
-    if (box) clip(ctx, box.x, audioLane.top, box.w, audioLane.height, TIMELINE_COLORS.audioFill, TIMELINE_COLORS.audioStroke);
+    if (box)
+      clip(ctx, box.x, audioLane.top, box.w, audioLane.height, TIMELINE_COLORS.audioFill, TIMELINE_COLORS.audioStroke);
   }
   drawWaveform(ctx, scene, scale, audioLane, removed);
 

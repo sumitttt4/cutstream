@@ -1,3 +1,4 @@
+import { MediaClock } from "@/lib/capture/media-clock";
 import { watchAudioContext } from "@/lib/capture/resources";
 import { analyzeSession } from "@/lib/detectors/analyze";
 import type { CutList } from "@/lib/detectors/cut-merger";
@@ -15,6 +16,8 @@ export interface LiveSnapshot {
   levelDb: number | null;
   diffPct: number | null;
   manualOpenAt: number | null;
+  /** True while recording is paused (nothing is captured or sampled). */
+  paused: boolean;
   hasAudio: boolean;
   hasVideo: boolean;
 }
@@ -28,8 +31,7 @@ export interface LiveDetector {
   markRetake: () => void;
   /** M: open a manual cut, or close the open one. Returns whether a cut is now open. */
   toggleManual: () => boolean;
-  /** `autoCut` false keeps only retake/manual cuts (free plan). */
-  snapshot: (rules: DetectorRules, disabledCutIds?: string[], autoCut?: boolean) => LiveSnapshot;
+  snapshot: (rules: DetectorRules, disabledCutIds?: string[]) => LiveSnapshot;
   /** Copies of both envelopes, for persistence. */
   envelopes: () => { audio: Float32Array; motion: Float32Array };
   /** Closed retake/manual spans so far. */
@@ -45,14 +47,11 @@ export interface LiveDetector {
  * snapshot re-runs the pure gate + merger over the envelopes.
  */
 export interface LiveDetectorOptions {
-  /** performance.now() of media t = 0 (the recorder start). Defaults to now. */
-  origin?: number;
+  /** The take's clock (media t = 0 at the recorder start, pauses removed). Defaults to a clock starting now. */
+  clock?: MediaClock;
 }
 
-export async function startLiveDetector(
-  stream: MediaStream,
-  options: LiveDetectorOptions = {},
-): Promise<LiveDetector> {
+export async function startLiveDetector(stream: MediaStream, options: LiveDetectorOptions = {}): Promise<LiveDetector> {
   const hopSec = HOP_SEC;
   const audioEnvelope = new EnvelopeBuffer(SILENCE_FLOOR_DB);
   const motionEnvelope = new EnvelopeBuffer(0);
@@ -60,18 +59,21 @@ export async function startLiveDetector(
   const audioTracks = stream.getAudioTracks().filter((track) => track.readyState === "live");
   const videoTrack = stream.getVideoTracks().find((track) => track.readyState === "live") ?? null;
 
-  const startedAt = options.origin ?? performance.now();
+  const clock = options.clock ?? new MediaClock(performance.now());
+  const startedAt = clock.origin;
   let stoppedAt: number | null = null;
   let manualOpenAt: number | null = null;
   let latestDb: number | null = null;
   let latestDiff: number | null = null;
 
-  const elapsedSec = () => ((stoppedAt ?? performance.now()) - startedAt) / 1000;
+  const elapsedSec = () => clock.elapsedSec(stoppedAt ?? performance.now());
 
   const audioTap = audioTracks.length
     ? await startAudioTap(audioTracks, hopSec, startedAt, (hop, db) => {
-        audioEnvelope.set(hop, db);
         latestDb = db;
+        // Hops count wall time from the start; drop paused ones and close the gaps.
+        const media = clock.mediaAt(startedAt + hop * hopSec * 1000);
+        if (media !== null) audioEnvelope.set(Math.round(media / hopSec), db);
       })
     : null;
 
@@ -79,6 +81,7 @@ export async function startLiveDetector(
   if (videoTrack) {
     sampler = startIdleDiff(videoTrack, (diffPct) => {
       latestDiff = diffPct;
+      if (clock.paused) return;
       // A sample describes the change since the previous one, so it covers
       // every hop from where the envelope stopped up to now.
       motionEnvelope.setRange(motionEnvelope.length, Math.ceil(elapsedSec() / hopSec), diffPct);
@@ -108,12 +111,10 @@ export async function startLiveDetector(
       manualOpenAt = null;
       return false;
     },
-    snapshot(rules, disabledCutIds = [], autoCut = true) {
+    snapshot(rules, disabledCutIds = []) {
       const now = elapsedSec();
-      const open: DetectedSpan[] =
-        manualOpenAt !== null && now > manualOpenAt
-          ? [{ start: manualOpenAt, end: now, reason: "manual" }]
-          : [];
+      const open: DetectedSpan[] = [];
+      if (manualOpenAt !== null && now > manualOpenAt) open.push({ start: manualOpenAt, end: now, reason: "manual" });
       const cutList = analyzeSession(
         {
           audioEnvelope: audioEnvelope.view(),
@@ -122,7 +123,7 @@ export async function startLiveDetector(
           hasAudio,
           rawDurationSec: now,
         },
-        { rules, manualCuts: [...edits, ...open], disabledCutIds, autoCut },
+        { rules, manualCuts: [...edits, ...open], disabledCutIds },
       );
       return {
         elapsedSec: now,
@@ -130,6 +131,7 @@ export async function startLiveDetector(
         levelDb: latestDb,
         diffPct: latestDiff,
         manualOpenAt,
+        paused: clock.paused,
         hasAudio,
         hasVideo,
       };
@@ -182,9 +184,7 @@ async function startAudioTap(
 
   try {
     if (!audio.audioWorklet) throw new Error("AudioWorklet unavailable");
-    const url = URL.createObjectURL(
-      new Blob([ENVELOPE_WORKLET_SOURCE], { type: "text/javascript" }),
-    );
+    const url = URL.createObjectURL(new Blob([ENVELOPE_WORKLET_SOURCE], { type: "text/javascript" }));
     try {
       await audio.audioWorklet.addModule(url);
     } finally {

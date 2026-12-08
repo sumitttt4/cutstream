@@ -1,7 +1,9 @@
 "use client";
 
-import { MonitorPlay, Square, X } from "lucide-react";
-import { LicenceButton } from "@/components/licence-dialog";
+import { MonitorPlay, Square, Video, VideoOff, X } from "lucide-react";
+import { useEffect } from "react";
+import { useCameraStore } from "@/store/use-camera-store";
+import { SupportLink } from "@/components/support-link";
 import type { CaptureSource, StudioPhase } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/tip";
@@ -13,6 +15,7 @@ export function HeaderBar({
   busy,
   finishing,
   recovered,
+  paused = false,
   onRecord,
   onDemo,
   onStop,
@@ -23,6 +26,8 @@ export function HeaderBar({
   busy: boolean;
   finishing: boolean;
   recovered: boolean;
+  /** Recording is paused: the dot stops pulsing and turns amber. */
+  paused?: boolean;
   onRecord: () => void;
   onDemo: () => void;
   onStop: () => void;
@@ -36,7 +41,7 @@ export function HeaderBar({
   const status = finishing
     ? "Finishing"
     : recording
-      ? `Recording${sourceLabel ? ` ${sourceLabel.toLowerCase()}` : ""}`
+      ? `${paused ? "Paused" : "Recording"}${sourceLabel ? ` ${sourceLabel.toLowerCase()}` : ""}`
       : phase === "exporting"
         ? "Exporting"
         : reviewing
@@ -53,7 +58,7 @@ export function HeaderBar({
           role="status"
         >
           <span
-            className={`h-1.5 w-1.5 shrink-0 rounded-full ${recording ? "rec-dot bg-rec" : reviewing ? "bg-primary" : "bg-white/30"}`}
+            className={`h-1.5 w-1.5 shrink-0 rounded-full ${recording ? (paused ? "bg-amber" : "rec-dot bg-rec") : reviewing ? "bg-primary" : "bg-white/30"}`}
             aria-hidden
           />
           {status}
@@ -66,6 +71,7 @@ export function HeaderBar({
             Stop
           </Button>
         ) : null}
+        {recording ? null : <CameraToggle disabled={locked} />}
         <Button size="lg" variant={reviewing ? "outline" : "default"} onClick={onRecord} disabled={locked}>
           {busy ? "Waiting for screen" : "Record"}
         </Button>
@@ -87,8 +93,32 @@ export function HeaderBar({
             </Button>
           </Tip>
         ) : null}
-        <LicenceButton />
+        <SupportLink className="max-sm:hidden" />
       </div>
     </header>
+  );
+}
+
+/** Turns the webcam on or off for the next take (asked for when recording starts). */
+function CameraToggle({ disabled }: { disabled: boolean }) {
+  const wanted = useCameraStore((state) => state.wanted);
+  const setWanted = useCameraStore((state) => state.setWanted);
+  useEffect(() => {
+    void useCameraStore.persist.rehydrate();
+  }, []);
+  return (
+    <Tip label={wanted ? "Camera on for the next take" : "Camera off"} side="bottom">
+      <Button
+        size="lg"
+        variant="outline"
+        className={`w-10 px-0 ${wanted ? "text-primary" : "text-muted-foreground"}`}
+        onClick={() => setWanted(!wanted)}
+        disabled={disabled}
+        aria-pressed={wanted}
+        aria-label="Record camera"
+      >
+        {wanted ? <Video size={16} aria-hidden /> : <VideoOff size={16} aria-hidden />}
+      </Button>
+    </Tip>
   );
 }

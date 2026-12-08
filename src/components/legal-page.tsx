@@ -6,10 +6,9 @@ import { LogoMark } from "@/components/logo";
 export const LEGAL_LINKS = [
   { label: "Privacy", href: "/privacy" },
   { label: "Terms", href: "/terms" },
-  { label: "Refunds", href: "/refunds" },
 ] as const;
 
-/** Shared frame for the privacy, terms and refund pages: plain, readable prose. */
+/** Shared frame for the privacy and terms pages: plain, readable prose. */
 export function LegalPage({ title, intro, children }: { title: string; intro: string; children: ReactNode }) {
   return (
     <div className="min-h-dvh bg-canvas px-4 py-10 text-ink sm:px-6 sm:py-16">

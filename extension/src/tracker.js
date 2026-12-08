@@ -1,11 +1,38 @@
 // CutStream tracker: runs in every tab's top frame. It does nothing until the
-// CutStream studio records this tab; then it streams pointer position, clicks
-// and *where* typing happens (never which keys) so the studio can auto-zoom.
+// CutStream studio records this tab; then it streams pointer position, clicks,
+// *where* typing happens (never which keys) and keyboard shortcuts that use
+// Ctrl or Cmd (like Cmd+S), so the studio can auto-zoom and show shortcuts.
+// Plain keys, Shift-only keys and anything in a password field are never sent.
 (() => {
   if (window.top !== window || window.__cutstreamTracker) return;
   window.__cutstreamTracker = true;
 
-  const KIND = { move: 0, down: 1, key: 2, scroll: 3, hide: 4 };
+  const KIND = { move: 0, down: 1, key: 2, scroll: 3, hide: 4, shortcut: 5 };
+  const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  const NAMED = {
+    Enter: "↵",
+    NumpadEnter: "↵",
+    Escape: "Esc",
+    Tab: "Tab",
+    Backspace: "⌫",
+    Delete: "Del",
+    Space: "Space",
+    ArrowUp: "↑",
+    ArrowDown: "↓",
+    ArrowLeft: "←",
+    ArrowRight: "→",
+    Slash: "/",
+    Backslash: "\\",
+    Comma: ",",
+    Period: ".",
+    Semicolon: ";",
+    Quote: "'",
+    BracketLeft: "[",
+    BracketRight: "]",
+    Minus: "-",
+    Equal: "=",
+    Backquote: "`",
+  };
   const MOVE_INTERVAL_MS = 33;
   const FLUSH_MS = 100;
   const token = crypto.randomUUID();
@@ -45,11 +72,40 @@
   });
 
   const viewport = () => ({ width: window.innerWidth, height: window.innerHeight });
-  const push = (x, y, kind) => {
+  const push = (x, y, kind, label) => {
     if (!port) return;
     const { width, height } = viewport();
     if (!width || !height) return;
-    queue.push({ at: Date.now(), x: x / width, y: y / height, kind });
+    const event = { at: Date.now(), x: x / width, y: y / height, kind };
+    if (label) event.label = label;
+    queue.push(event);
+  };
+
+  const isPassword = (element) => element instanceof HTMLInputElement && element.type === "password";
+
+  /**
+   * A label for a shortcut combo ("⌘⇧P", "Ctrl+S"), or null. Only combos with
+   * Ctrl or Cmd count: those don't type text. Keys are named by their physical
+   * position (event.code), never by the character they would produce.
+   */
+  const shortcutLabel = (event) => {
+    if (!(event.ctrlKey || event.metaKey)) return null;
+    // AltGr (reported as Ctrl+Alt on Windows) types characters on many layouts.
+    if (event.getModifierState?.("AltGraph")) return null;
+    if (isPassword(event.target) || isPassword(document.activeElement)) return null;
+    const code = event.code || "";
+    let key = null;
+    if (/^Key[A-Z]$/.test(code)) key = code.slice(3);
+    else if (/^Digit[0-9]$/.test(code)) key = code.slice(5);
+    else if (/^F([1-9]|1[0-2])$/.test(code)) key = code;
+    else key = NAMED[code] ?? null;
+    if (!key) return null;
+    if (IS_MAC) {
+      const mods = `${event.ctrlKey ? "⌃" : ""}${event.altKey ? "⌥" : ""}${event.shiftKey ? "⇧" : ""}${event.metaKey ? "⌘" : ""}`;
+      return `${mods}${key}`;
+    }
+    const mods = [event.ctrlKey && "Ctrl", event.altKey && "Alt", event.shiftKey && "Shift", event.metaKey && "Win"];
+    return `${mods.filter(Boolean).join("+")}+${key}`;
   };
 
   const flush = () => {
@@ -86,7 +142,14 @@
   };
   const onDown = (event) => push(event.clientX, event.clientY, KIND.down);
   const onKey = (event) => {
-    if (event.repeat || event.metaKey || event.ctrlKey) return;
+    if (event.repeat) return;
+    if (event.metaKey || event.ctrlKey) {
+      const label = shortcutLabel(event);
+      if (!label) return;
+      const point = typingPoint() ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+      push(point.x, point.y, KIND.shortcut, label);
+      return;
+    }
     const point = typingPoint();
     if (point) push(point.x, point.y, KIND.key);
   };

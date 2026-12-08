@@ -5,7 +5,9 @@ import { createJSONStorage, persist, type StateStorage } from "zustand/middlewar
 import type { SceneKind } from "@/lib/backgrounds/scenes";
 import type { ShaderSceneKind } from "@/lib/backgrounds/shader-scenes";
 import { NO_BACKGROUND, type BackgroundChoice } from "@/lib/backgrounds/types";
+import { DEFAULT_EXPORT_LAYOUT, type ExportLayout } from "@/lib/export/aspect";
 import { DEFAULT_FRAME, type FrameStyle } from "@/lib/export/frame-layout";
+import { DEFAULT_GIF, type GifSettings } from "@/lib/export/gif-plan";
 
 interface FrameState {
   background: BackgroundChoice;
@@ -22,6 +24,12 @@ interface FrameState {
   shuffle: () => void;
   setUpload: (dataUrl: string, name: string) => void;
   setStyle: (style: Partial<FrameStyle>) => void;
+  /** Output shape (original, 16:9, 9:16, 1:1, 4:5) and fit or fill. */
+  layout: ExportLayout;
+  setLayout: (layout: Partial<ExportLayout>) => void;
+  /** GIF frame rate and size. */
+  gif: GifSettings;
+  setGif: (gif: Partial<GifSettings>) => void;
 }
 
 /** Browser storage that never throws (private mode, quota): the choice just isn't remembered. */
@@ -83,6 +91,10 @@ export const useFrameStore = create<FrameState>()(
         set({ upload, background: upload });
       },
       setStyle: (style) => set({ style: { ...get().style, ...style } }),
+      layout: DEFAULT_EXPORT_LAYOUT,
+      setLayout: (layout) => set({ layout: { ...get().layout, ...layout } }),
+      gif: DEFAULT_GIF,
+      setGif: (gif) => set({ gif: { ...get().gif, ...gif } }),
     }),
     { name: "cutstream-frame", version: 1, storage: createJSONStorage(() => safeStorage) },
   ),

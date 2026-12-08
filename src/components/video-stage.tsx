@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatElapsed } from "@/lib/format-elapsed";
 import { watchAudioContext } from "@/lib/capture/resources";
 import type { CaptureSource } from "@/lib/types";
+import type { MediaClock } from "@/lib/capture/media-clock";
 import type { RefObject } from "react";
 import { Button } from "@/components/ui/button";
 
@@ -12,6 +13,7 @@ export function VideoStage({
   stream,
   source,
   startedAt,
+  clock = null,
   warning,
   playbackBlocked,
   finishing,
@@ -19,21 +21,29 @@ export function VideoStage({
   onRecord,
   onDemo,
   busy,
+  cameraStream = null,
+  paused = false,
 }: {
   videoRef: RefObject<HTMLVideoElement | null>;
   stream: MediaStream | null;
   source: CaptureSource | null;
   startedAt: number | null;
+  /** The take's clock: the timer shows recorded time and stops while paused. */
+  clock?: MediaClock | null;
   warning: string | null;
   playbackBlocked: boolean;
   finishing: boolean;
   onResume: () => void;
+  /** Live webcam while recording, shown as a bubble. */
+  cameraStream?: MediaStream | null;
   onRecord: () => void;
   onDemo: () => void;
   busy: boolean;
+  /** Recording is paused: the stretch is being cut from the edit. */
+  paused?: boolean;
 }) {
   const level = useAudioLevel(stream);
-  const elapsed = useElapsed(startedAt);
+  const elapsed = useElapsed(startedAt, clock);
   const videoTrack = stream?.getVideoTracks()[0] ?? null;
   const audioCount = stream?.getAudioTracks().length ?? 0;
   const settings = videoTrack?.getSettings();
@@ -53,6 +63,17 @@ export function VideoStage({
       <div className="flex w-full max-w-[min(100%,calc((100dvh-21rem)*16/9))] flex-col gap-3">
         <div className="relative aspect-video overflow-hidden rounded-panel border border-hairline bg-black">
           <video ref={videoRef} className="h-full w-full object-contain" playsInline muted={source !== "demo"} />
+          {cameraStream ? <LiveCameraBubble stream={cameraStream} /> : null}
+          {paused ? (
+            <div className="studio-fade absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/75 p-6 text-center backdrop-blur-md">
+              <p className="text-lg font-semibold tracking-[-0.01em] text-ink" role="status">
+                Paused
+              </p>
+              <p className="max-w-sm text-sm leading-6 text-muted-foreground">
+                Nothing is being recorded. Press P or Resume below to carry on.
+              </p>
+            </div>
+          ) : null}
           {finishing ? (
             <div className="studio-fade absolute inset-0 flex items-center justify-center bg-surface">
               <p className="font-num text-sm text-muted-foreground" role="status">
@@ -88,7 +109,10 @@ export function VideoStage({
         </div>
         {stream ? (
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 font-num text-xs tabular-nums text-muted-foreground">
-            <p className="text-sm text-ink">{elapsed}</p>
+            <p className="text-sm text-ink">
+              {elapsed}
+              {paused ? <span className="ml-2 text-muted-foreground">paused</span> : null}
+            </p>
             <div className="h-1 w-24 overflow-hidden rounded-full bg-white/10" aria-hidden>
               <div className="h-full rounded-full bg-primary" style={{ width: `${Math.round(level * 100)}%` }} />
             </div>
@@ -101,17 +125,18 @@ export function VideoStage({
   );
 }
 
-function useElapsed(startedAt: number | null): string {
-  const [now, setNow] = useState<number | null>(null);
+function useElapsed(startedAt: number | null, clock: MediaClock | null): string {
+  const [ms, setMs] = useState<number | null>(null);
 
   useEffect(() => {
     if (!startedAt) return;
-    const id = window.setInterval(() => setNow(Date.now()), 100);
+    const tick = () => setMs(clock ? clock.elapsedSec(performance.now()) * 1000 : Date.now() - startedAt);
+    const id = window.setInterval(tick, 100);
     return () => window.clearInterval(id);
-  }, [startedAt]);
+  }, [startedAt, clock]);
 
-  if (!startedAt || now === null || now < startedAt) return "00:00.0";
-  return formatElapsed(now - startedAt);
+  if (!startedAt || ms === null || ms < 0) return "00:00.0";
+  return formatElapsed(ms);
 }
 
 function useAudioLevel(stream: MediaStream | null): number {
@@ -165,4 +190,26 @@ function useAudioLevel(stream: MediaStream | null): number {
   }, [stream]);
 
   return level;
+}
+
+function LiveCameraBubble({ stream }: { stream: MediaStream }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const video = ref.current;
+    if (!video) return;
+    video.srcObject = stream;
+    void video.play().catch(() => undefined);
+    return () => {
+      video.srcObject = null;
+    };
+  }, [stream]);
+  return (
+    <video
+      ref={ref}
+      muted
+      playsInline
+      aria-label="Camera preview"
+      className="absolute bottom-[3.5%] right-[3.5%] aspect-square h-[26%] rounded-full object-cover shadow-[0_8px_24px_rgba(0,0,0,0.5)] ring-2 ring-white/20 [transform:scaleX(-1)]"
+    />
+  );
 }

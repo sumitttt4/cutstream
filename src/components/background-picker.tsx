@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ProTag } from "@/components/licence-dialog";
 import { RangeSlider } from "@/components/range-slider";
 import { PlusIcon, RefreshIcon, UploadIcon } from "@/components/ui/animated-icons";
 import { Button } from "@/components/ui/button";
@@ -12,7 +11,6 @@ import { NO_BACKGROUND } from "@/lib/backgrounds/types";
 import { ditherUpload, sceneDataUrl } from "@/lib/backgrounds/wallpaper-canvas";
 import { DEFAULT_FRAME, FRAME_LIMITS } from "@/lib/export/frame-layout";
 import { useFrameStore } from "@/store/use-frame-store";
-import { useLicenceStore } from "@/store/use-licence-store";
 import { useStudioStore } from "@/store/use-studio-store";
 
 /** Seed for swatches of scenes that are not selected, so the grid is stable. */
@@ -25,13 +23,7 @@ const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
  * recording on it. The review player previews the result.
  */
 export function BackgroundPicker() {
-  const storedBackground = useFrameStore((state) => state.background);
-  const pro = useLicenceStore((state) => state.plan === "pro");
-  const openLicence = useLicenceStore((state) => state.openDialog);
-  // Backgrounds are Pro: on the free plan the export is always the plain recording.
-  const background = pro ? storedBackground : NO_BACKGROUND;
-  const requirePro = (action: () => void) =>
-    pro ? action() : openLicence(true, "Export backgrounds are part of Pro.");
+  const background = useFrameStore((state) => state.background);
   const style = useFrameStore((state) => state.style);
   const upload = useFrameStore((state) => state.upload);
   const setBackground = useFrameStore((state) => state.setBackground);
@@ -93,7 +85,6 @@ export function BackgroundPicker() {
         <span id="bg-label" className="text-[13px] text-muted-foreground">
           Background
         </span>
-        {!pro ? <ProTag /> : null}
         {background.kind === "scene" || background.kind === "shader" || background.kind === "generated" ? (
           <Button size="sm" variant="ghost" className="-mr-1.5 h-7 text-muted-foreground" onClick={shuffle}>
             <RefreshIcon size={14} aria-hidden />
@@ -123,7 +114,7 @@ export function BackgroundPicker() {
             key={scene.kind}
             label={scene.label}
             checked={selectedScene === scene.kind}
-            onSelect={() => requirePro(() => pickScene(scene.kind))}
+            onSelect={() => pickScene(scene.kind)}
           >
             {/* eslint-disable-next-line @next/next/no-img-element -- generated data URL */}
             <img src={thumbs[scene.kind]} alt="" className="h-full w-full object-cover [image-rendering:pixelated]" />
@@ -132,7 +123,7 @@ export function BackgroundPicker() {
         <Swatch
           label={reading ? "Reading…" : upload ? "Your image" : "Upload"}
           checked={background.kind === "upload"}
-          onSelect={() => requirePro(() => (upload ? setBackground(upload) : fileRef.current?.click()))}
+          onSelect={() => (upload ? setBackground(upload) : fileRef.current?.click())}
         >
           {upload ? (
             // eslint-disable-next-line @next/next/no-img-element -- local dithered upload
@@ -148,7 +139,7 @@ export function BackgroundPicker() {
         Generated
       </span>
       <div role="group" aria-labelledby="generate-label" className="-mt-1.5 grid grid-cols-4 gap-1.5">
-        <Swatch label="New image" checked={false} onSelect={() => requirePro(generate)}>
+        <Swatch label="New image" checked={false} onSelect={generate}>
           <span className="grid h-full w-full place-items-center border border-dashed border-primary/50 bg-primary/10 text-primary">
             <PlusIcon size={16} aria-hidden />
           </span>
@@ -158,7 +149,7 @@ export function BackgroundPicker() {
             key={seed}
             label={`Image ${seed % 10000}`}
             checked={background.kind === "generated" && background.seed === seed}
-            onSelect={() => requirePro(() => setBackground({ kind: "generated", seed }))}
+            onSelect={() => setBackground({ kind: "generated", seed })}
           >
             {generatedThumbs[seed] ? (
               // eslint-disable-next-line @next/next/no-img-element -- generated data URL
@@ -183,7 +174,7 @@ export function BackgroundPicker() {
             key={scene.kind}
             label={scene.label}
             checked={selectedShader === scene.kind}
-            onSelect={() => requirePro(() => pickShader(scene.kind))}
+            onSelect={() => pickShader(scene.kind)}
           >
             {shaderThumbs[scene.kind] ? (
               // eslint-disable-next-line @next/next/no-img-element -- generated data URL

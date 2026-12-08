@@ -1,13 +1,8 @@
 "use client";
 
-import { useMemo, useRef } from "react";
+import { useRef } from "react";
 import { RangeSlider } from "@/components/range-slider";
-import { ProTag } from "@/components/licence-dialog";
 import { suggestThresholdDb } from "@/lib/detectors/adaptive-threshold";
-import { analyzeSession } from "@/lib/detectors/analyze";
-import { formatElapsed } from "@/lib/format-elapsed";
-import { autoCutAllowed } from "@/lib/licence/plan";
-import { useLicenceStore } from "@/store/use-licence-store";
 import { DEFAULT_RULES, type DetectorRules } from "@/lib/types";
 import { useStudioStore } from "@/store/use-studio-store";
 import { Button } from "@/components/ui/button";
@@ -96,24 +91,7 @@ export function RulesSidebar() {
   const checkpoint = useStudioStore((state) => state.checkpoint);
   const setNotice = useStudioStore((state) => state.setNotice);
   const busy = useStudioStore((state) => state.exportState.status === "running");
-  const plan = useLicenceStore((state) => state.plan);
-  const openLicence = useLicenceStore((state) => state.openDialog);
-  const locked = review ? !autoCutAllowed(plan, review.manifest.source) : false;
   const lastKeyAt = useRef(0);
-  // What auto-cut would remove from this take, to show on the free plan.
-  const potentialSec = useMemo(() => {
-    if (!review || !locked) return 0;
-    return analyzeSession(
-      {
-        audioEnvelope: review.audioEnvelope,
-        motionEnvelope: review.motionEnvelope,
-        hopSec: review.manifest.hopSec,
-        hasAudio: review.manifest.hasAudio,
-        rawDurationSec: review.manifest.rawDurationSec,
-      },
-      { rules, manualCuts: [], disabledCutIds: [] },
-    ).savedSec;
-  }, [review, rules, locked]);
   const noAudio = review?.manifest.hasAudio === false;
   const noVideo = review?.manifest.hasVideo === false;
 
@@ -172,14 +150,11 @@ export function RulesSidebar() {
   return (
     <section className="flex flex-col gap-5" aria-label="Detection rules">
       <div className="flex h-8 items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-sm font-semibold tracking-[-0.01em]">
-          Auto-cut rules
-          {locked ? <ProTag /> : null}
-        </h2>
+        <h2 className="flex items-center gap-2 text-sm font-semibold tracking-[-0.01em]">Auto-cut rules</h2>
         <button
           type="button"
           className="studio-link h-8 text-xs font-semibold disabled:opacity-40"
-          disabled={busy || locked}
+          disabled={busy}
           onClick={() => {
             checkpoint();
             setRules(DEFAULT_RULES);
@@ -189,34 +164,7 @@ export function RulesSidebar() {
         </button>
       </div>
 
-      {locked ? (
-        <div className="flex flex-col gap-3 rounded-control border border-amber/25 bg-amber/[0.06] p-3.5">
-          <p className="text-sm leading-6 text-ink">
-            {potentialSec >= 0.5 ? (
-              <>
-                Auto-cut found{" "}
-                <span className="font-num font-semibold text-amber">{formatElapsed(potentialSec * 1000)}</span> of
-                silence and idle screen in this take.
-              </>
-            ) : (
-              "Auto-cut removes silence and idle screens while you record."
-            )}
-          </p>
-          <p className="text-xs leading-5 text-muted-foreground">
-            You can still cut by hand with Cut here (S), Cut last 5 s (X) and Manual cut (M).
-          </p>
-          <Button
-            size="lg"
-            variant="default"
-            className="w-full"
-            onClick={() => openLicence(true, "Auto-cut is part of Pro.")}
-          >
-            Unlock auto-cut
-          </Button>
-        </div>
-      ) : null}
-
-      <div className={`flex flex-col gap-5 ${locked ? "pointer-events-none opacity-45" : ""}`} inert={locked}>
+      <div className="flex flex-col gap-5">
         <div className="grid grid-cols-2 gap-2">
           <Toggle
             label="Silence"

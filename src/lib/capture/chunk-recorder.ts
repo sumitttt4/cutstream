@@ -10,6 +10,9 @@ export interface ChunkRecorder {
   chunkCount: () => number;
   /** True while every chunk so far is on disk. */
   persisted: () => boolean;
+  /** Stops capturing until resume(); the file has no gap where the pause was. */
+  pause: () => void;
+  resume: () => void;
   /** Stops, flushes the last chunk, and resolves with the whole take as one Blob. */
   stop: () => Promise<Blob>;
 }
@@ -79,6 +82,12 @@ export async function startChunkRecorder(stream: MediaStream, writer: SessionWri
     startedAt,
     chunkCount: () => index,
     persisted: () => onDisk,
+    pause() {
+      if (recorder.state === "recording") recorder.pause();
+    },
+    resume() {
+      if (recorder.state === "paused") recorder.resume();
+    },
     async stop() {
       if (recorder.state !== "inactive") recorder.stop();
       await stopped;

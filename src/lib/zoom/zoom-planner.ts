@@ -28,9 +28,17 @@ export interface ZoomSettings {
   cursor: boolean;
   /** Segments the user removed. */
   disabledIds: string[];
+  /** Show keyboard shortcuts (combos only) over the recording. Absent = on. */
+  keystrokes?: boolean;
 }
 
-export const DEFAULT_ZOOM: ZoomSettings = { enabled: true, scale: 1.8, cursor: true, disabledIds: [] };
+export const DEFAULT_ZOOM: ZoomSettings = {
+  enabled: true,
+  scale: 1.8,
+  cursor: true,
+  disabledIds: [],
+  keystrokes: true,
+};
 export const ZOOM_SCALE_LIMITS = [1.2, 3] as const;
 
 /** Activity closer together than this stays in one zoom. */

@@ -1,10 +1,11 @@
 "use client";
 
+import { DEFAULT_FRAME_EDITS, type FrameEdits } from "@/lib/edit/regions";
 import { create } from "zustand";
 import { analyzeSession, type EditState } from "@/lib/detectors/analyze";
-import { autoCutAllowed } from "@/lib/licence/plan";
 import { DEFAULT_ZOOM, type ZoomSettings } from "@/lib/zoom/zoom-planner";
-import { useLicenceStore } from "@/store/use-licence-store";
+import { DEFAULT_CAPTIONS, type CaptionSettings, type Transcript } from "@/lib/captions/captions";
+import { DEFAULT_CAMERA_LAYOUT, type CameraLayout } from "@/lib/camera/bubble";
 import type { CutList } from "@/lib/detectors/cut-merger";
 import type { LiveSnapshot } from "@/lib/detectors/live-detector";
 import type { EdgeRef } from "@/lib/timeline/edges";
@@ -27,6 +28,8 @@ interface BeginSessionInput {
 
 export interface ReviewSession extends SessionData {
   mediaUrl: string;
+  /** Object URL of the webcam recording, when there is one. */
+  cameraUrl: string | null;
   recovered: boolean;
 }
 
@@ -43,7 +46,9 @@ export interface ExportResult {
   fileName: string;
   sizeBytes: number;
   durationSec: number;
-  path: "webcodecs" | "mediarecorder";
+  path: "webcodecs" | "mediarecorder" | "gif";
+  /** Extra facts for the result line (GIF size, clipping). */
+  detail?: string;
 }
 
 export interface ExportState {
@@ -114,12 +119,28 @@ interface StudioState {
   setSelectedEdge: (edge: EdgeRef | null) => void;
   flashSkip: (reason: CutReason, seconds: number) => void;
   setExportState: (patch: Partial<ExportState>) => void;
-  /** Re-runs the analysis with the current edits (e.g. after the licence changes). */
+  /** Re-runs the analysis with the current edits. */
   refreshCutList: () => void;
   /** Auto-zoom choices for the open take (saved with it). */
   zoom: ZoomSettings;
   setZoom: (patch: Partial<ZoomSettings>) => void;
+  /** Speech for the open take, once transcribed. */
+  transcript: Transcript | null;
+  setTranscript: (transcript: Transcript | null) => void;
+  captions: CaptionSettings;
+  setCaptions: (patch: Partial<CaptionSettings>) => void;
+  /** Webcam bubble placement for the open take. */
+  cameraLayout: CameraLayout;
+  setCameraLayout: (patch: Partial<CameraLayout>) => void;
+  /** Crop and blurred areas for the open take. */
+  frameEdits: FrameEdits;
+  setFrameEdits: (patch: Partial<FrameEdits>) => void;
+  /** Which rectangle is being dragged on the player (not saved). */
+  regionEdit: RegionEdit | null;
+  setRegionEdit: (edit: RegionEdit | null) => void;
 }
+
+export type RegionEdit = { kind: "crop" } | { kind: "blur"; id: string };
 
 export const useStudioStore = create<StudioState>((set, get) => {
   const editState = (): EditState => {
@@ -143,7 +164,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
         hasAudio: review.manifest.hasAudio,
         rawDurationSec: review.manifest.rawDurationSec,
       },
-      { ...edit, autoCut: autoCutAllowed(useLicenceStore.getState().plan, review.manifest.source) },
+      edit,
     );
   };
 
@@ -219,6 +240,16 @@ export const useStudioStore = create<StudioState>((set, get) => {
     refreshCutList: () => set({ cutList: recompute(editState()) }),
     zoom: DEFAULT_ZOOM,
     setZoom: (patch) => set({ zoom: { ...get().zoom, ...patch } }),
+    transcript: null,
+    setTranscript: (transcript) => set({ transcript }),
+    captions: DEFAULT_CAPTIONS,
+    setCaptions: (patch) => set({ captions: { ...get().captions, ...patch } }),
+    cameraLayout: DEFAULT_CAMERA_LAYOUT,
+    setCameraLayout: (patch) => set({ cameraLayout: { ...get().cameraLayout, ...patch } }),
+    frameEdits: DEFAULT_FRAME_EDITS,
+    setFrameEdits: (patch) => set({ frameEdits: { ...get().frameEdits, ...patch } }),
+    regionEdit: null,
+    setRegionEdit: (regionEdit) => set({ regionEdit }),
     setLive: (live) => set({ live }),
 
     openReview: (data, recovered) => {
@@ -226,6 +257,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
       const review: ReviewSession = {
         ...data,
         mediaUrl: URL.createObjectURL(data.media),
+        cameraUrl: data.camera ? URL.createObjectURL(data.camera) : null,
         recovered,
       };
       const edit: EditState = {
@@ -244,6 +276,11 @@ export const useStudioStore = create<StudioState>((set, get) => {
         review,
         ...edit,
         zoom: { ...DEFAULT_ZOOM, ...data.manifest.zoom },
+        transcript: data.manifest.transcript ?? null,
+        captions: { ...DEFAULT_CAPTIONS, ...data.manifest.captions },
+        cameraLayout: { ...DEFAULT_CAMERA_LAYOUT, ...data.manifest.cameraLayout },
+        frameEdits: { ...DEFAULT_FRAME_EDITS, ...data.manifest.frameEdits },
+        regionEdit: null,
         past: [],
         future: [],
         mode: "auto",
@@ -350,11 +387,6 @@ export const useStudioStore = create<StudioState>((set, get) => {
   };
 });
 
-// Unlocking (or losing) Pro re-cuts the open take: auto cuts appear or go.
-useLicenceStore.subscribe((state, previous) => {
-  if (state.plan !== previous.plan) useStudioStore.getState().refreshCutList();
-});
-
 function pushHistory(past: EditState[], entry: EditState): EditState[] {
   const last = past[past.length - 1];
   if (last && sameEdit(last, entry)) return past;
@@ -368,5 +400,7 @@ function sameEdit(a: EditState, b: EditState): boolean {
 }
 
 function releaseReview(review: ReviewSession | null): void {
-  if (review) URL.revokeObjectURL(review.mediaUrl);
+  if (!review) return;
+  URL.revokeObjectURL(review.mediaUrl);
+  if (review.cameraUrl) URL.revokeObjectURL(review.cameraUrl);
 }
