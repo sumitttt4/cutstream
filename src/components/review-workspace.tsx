@@ -11,7 +11,6 @@ import { SpeedPanel } from "@/components/speed-panel";
 import { ReviewStage } from "@/components/review-stage";
 import { RulesSidebar } from "@/components/rules-sidebar";
 import { TimelinePanel } from "@/components/timeline-panel";
-import { TransportBar } from "@/components/transport-bar";
 import { saveManifest } from "@/lib/storage/opfs-store";
 import { PlaybackEngine } from "@/lib/timeline/playback-engine";
 import { useStudioStore } from "@/store/use-studio-store";
@@ -162,9 +161,10 @@ export function ReviewWorkspace() {
         {/* One column so the stage, transport and timeline share both edges. */}
         <div className="mx-auto flex w-full max-w-[min(100%,calc((100dvh-29rem)*16/9))] min-w-[min(100%,40rem)] flex-col gap-5">
           <ReviewStage videoRef={videoRef} mediaUrl={review.mediaUrl} />
-          <TransportBar onToggle={toggle} onCutHere={cutHere} />
           <TimelinePanel
             onSeek={seek}
+            onToggle={toggle}
+            onCutHere={cutHere}
             onScrub={(time) => engineRef.current?.scrub(time)}
             onScrubStart={() => engineRef.current?.pause()}
           />

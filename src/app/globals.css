@@ -357,6 +357,110 @@ a.studio-button {
   background: color-mix(in oklab, var(--amber) 8%, transparent);
 }
 
+/* Timeline toolbar: round ghost tool buttons and the white play button. */
+.tl-btn {
+  display: inline-flex;
+  flex-shrink: 0;
+  height: 2.25rem;
+  min-width: 2.25rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.055);
+  padding-inline: 0.625rem;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  transition:
+    transform 160ms var(--ease-out),
+    color 150ms ease,
+    background-color 150ms ease;
+}
+
+.tl-btn-icon {
+  width: 2.25rem;
+  padding: 0;
+}
+
+.tl-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.tl-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.tl-btn:focus-visible,
+.tl-play:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.tl-btn[aria-pressed="true"] {
+  color: var(--amber);
+  background: color-mix(in oklab, var(--amber) 14%, transparent);
+}
+
+.tl-play {
+  display: grid;
+  width: 2.875rem;
+  height: 2.875rem;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #0b0b0c;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  transition:
+    transform 160ms var(--ease-out),
+    background-color 150ms ease;
+}
+
+.tl-play:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.tl-play:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* Rounded field holding the zoom slider. */
+.tl-field {
+  display: inline-flex;
+  height: 2.25rem;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.055);
+  padding-inline: 0.25rem 0.625rem;
+}
+
+.tl-field .tl-btn {
+  height: 1.75rem;
+  min-width: 1.75rem;
+  width: 1.75rem;
+  background: transparent;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tl-btn:hover:not(:disabled) {
+    color: var(--ink);
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  .tl-btn[aria-pressed="true"]:hover:not(:disabled) {
+    color: var(--amber);
+    background: color-mix(in oklab, var(--amber) 20%, transparent);
+  }
+
+  .tl-play:hover:not(:disabled) {
+    background: #e9e9ec;
+  }
+}
+
 /* Minimap viewport window. */
 .timeline-brush {
   border: 1px solid rgba(255, 255, 255, 0.28);

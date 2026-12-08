@@ -2,12 +2,16 @@
 
 import {
   AudioLines,
-  ChevronLeft,
-  ChevronRight,
   Film,
   LocateFixed,
   Maximize2,
+  Pause,
+  Play,
+  Redo2,
   Scissors,
+  SkipBack,
+  SkipForward,
+  Undo2,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -18,6 +22,7 @@ import { formatElapsed } from "@/lib/format-elapsed";
 import { loadFilmstrip, releaseFilmstrip, type Filmstrip } from "@/lib/timeline/filmstrip";
 import { NUDGE_COARSE_SEC, NUDGE_FRAME_SEC, edgeTime, nearestEdge, nudgeTrim } from "@/lib/timeline/edges";
 import { buildPeakPyramid } from "@/lib/timeline/peaks";
+import { rawToFinal } from "@/lib/timeline/skip";
 import {
   centerOn,
   clampView,
@@ -38,7 +43,6 @@ import {
 import {
   LANES,
   MINIMAP_HEIGHT,
-  RULER_HEIGHT,
   TIMELINE_HEIGHT,
   drawMinimap,
   drawTimelineOverlay,
@@ -101,10 +105,14 @@ export function TimelinePanel({
   onSeek,
   onScrub,
   onScrubStart,
+  onToggle,
+  onCutHere,
 }: {
   onSeek: (time: number) => void;
   onScrub: (time: number) => void;
   onScrubStart: () => void;
+  onToggle: () => void;
+  onCutHere: () => void;
 }) {
   const review = useStudioStore((state) => state.review);
   const cutList = useStudioStore((state) => state.cutList);
@@ -647,152 +655,115 @@ export function TimelinePanel({
   };
 
   return (
-    <div className="flex flex-col overflow-hidden rounded-panel border border-hairline bg-surface">
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-hairline px-3 py-2">
-        <div className="flex items-center gap-1.5">
-          <Tip label="Previous cut ( [ )">
-            <button
-              type="button"
-              className="studio-chip studio-chip-icon"
-              onClick={() => jumpCut(-1)}
-              aria-label="Previous cut"
-            >
-              <ChevronLeft size={14} aria-hidden />
-            </button>
-          </Tip>
-          <Tip label="Next cut ( ] )">
-            <button
-              type="button"
-              className="studio-chip studio-chip-icon"
-              onClick={() => jumpCut(1)}
-              aria-label="Next cut"
-            >
-              <ChevronRight size={14} aria-hidden />
-            </button>
-          </Tip>
+    <div className="@container flex flex-col overflow-hidden rounded-panel border border-hairline bg-surface">
+      {/* Toolbar: edit tools, transport, view */}
+      <div className="grid grid-cols-1 items-center gap-3 border-b border-hairline px-3 py-3 @3xl:grid-cols-[1fr_auto_1fr]">
+        <EditTools onCutHere={onCutHere} />
+        <Transport onToggle={onToggle} onPrev={() => jumpCut(-1)} onNext={() => jumpCut(1)} />
+        <div className="flex items-center gap-2 @3xl:justify-end">
           <Tip label="Keep the playhead in view during playback">
             <button
               type="button"
-              className="studio-chip h-7 px-2"
+              className="tl-btn tl-btn-icon"
               aria-pressed={follow}
+              aria-label="Follow playhead"
               onClick={() => setFollow((value) => !value)}
             >
-              <LocateFixed size={12} aria-hidden />
-              Follow
+              <LocateFixed size={15} aria-hidden />
             </button>
           </Tip>
-          {selectedEdge && selectedCut ? (
-            <span className="studio-enter flex h-7 items-center gap-2 rounded-[6px] border border-amber/40 bg-amber/10 pl-2 pr-1 text-[11px] font-semibold text-amber">
-              <span className="font-num tabular-nums">
-                {REASON[selectedCut.reason]}, {selectedEdge.side} edge at{" "}
-                {formatRulerTime(edgeTime(selectedCut, selectedEdge.side), 0.05)}
-              </span>
-              <span className="hidden font-medium text-amber/70 lg:inline">
-                ⌥←→ to nudge, ⇧ for 0.5 s, Esc to clear
-              </span>
+          <div className="tl-field">
+            <Tip label="Zoom out ( − )">
               <button
+                ref={zoomOutRef}
                 type="button"
-                className="grid h-5 w-5 place-items-center rounded-[4px] text-amber/80 hover:text-amber"
-                onClick={() => setSelectedEdge(null)}
-                aria-label="Deselect edge"
+                className="tl-btn"
+                onClick={() => zoomBy(1 / BUTTON_ZOOM, true)}
+                aria-label="Zoom out"
               >
-                ×
+                <ZoomOut size={14} aria-hidden />
               </button>
+            </Tip>
+            <input
+              ref={sliderRef}
+              type="range"
+              className="studio-range w-16 @5xl:w-24"
+              min={0}
+              max={1}
+              step={0.001}
+              defaultValue={0}
+              aria-label="Timeline zoom"
+              style={{ "--p": 0, "--tick": 0 } as CSSProperties}
+              onChange={(event) => {
+                const { rawSec: raw, width: w } = sceneRef.current;
+                const span = spanForFraction(Number(event.target.value), raw, w);
+                const base = baseView();
+                const t = useStudioStore.getState().currentTime;
+                const anchor = t >= base.start && t <= base.end ? t : (base.start + base.end) / 2;
+                const fraction = (anchor - base.start) / Math.max(1e-9, base.end - base.start);
+                setView(
+                  {
+                    start: anchor - fraction * span,
+                    end: anchor + (1 - fraction) * span,
+                  },
+                  false,
+                );
+              }}
+            />
+            <Tip label="Zoom in ( + )">
+              <button
+                ref={zoomInRef}
+                type="button"
+                className="tl-btn"
+                onClick={() => zoomBy(BUTTON_ZOOM, true)}
+                aria-label="Zoom in"
+              >
+                <ZoomIn size={14} aria-hidden />
+              </button>
+            </Tip>
+            <span ref={zoomLabelRef} className="font-num w-8 text-right text-[11px] tabular-nums text-muted-foreground">
+              1.0×
             </span>
-          ) : null}
+          </div>
+          <Tip label="Fit the whole take ( \ )">
+            <button
+              type="button"
+              className="tl-btn tl-btn-icon"
+              onClick={() => fit(true)}
+              aria-label="Fit the whole take"
+            >
+              <Maximize2 size={15} aria-hidden />
+            </button>
+          </Tip>
           <span className="sr-only" aria-live="polite">
             {announcement}
           </span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <Tip label="Zoom out ( − )">
-            <button
-              ref={zoomOutRef}
-              type="button"
-              className="studio-chip studio-chip-icon"
-              onClick={() => zoomBy(1 / BUTTON_ZOOM, true)}
-              aria-label="Zoom out"
-            >
-              <ZoomOut size={14} aria-hidden />
-            </button>
-          </Tip>
-          <input
-            ref={sliderRef}
-            type="range"
-            className="studio-range w-20 sm:w-28"
-            min={0}
-            max={1}
-            step={0.001}
-            defaultValue={0}
-            aria-label="Timeline zoom"
-            style={{ "--p": 0, "--tick": 0 } as CSSProperties}
-            onChange={(event) => {
-              const { rawSec: raw, width: w } = sceneRef.current;
-              const span = spanForFraction(Number(event.target.value), raw, w);
-              const base = baseView();
-              const t = useStudioStore.getState().currentTime;
-              const anchor = t >= base.start && t <= base.end ? t : (base.start + base.end) / 2;
-              const fraction = (anchor - base.start) / Math.max(1e-9, base.end - base.start);
-              setView(
-                {
-                  start: anchor - fraction * span,
-                  end: anchor + (1 - fraction) * span,
-                },
-                false,
-              );
-            }}
-          />
-          <Tip label="Zoom in ( + )">
-            <button
-              ref={zoomInRef}
-              type="button"
-              className="studio-chip studio-chip-icon"
-              onClick={() => zoomBy(BUTTON_ZOOM, true)}
-              aria-label="Zoom in"
-            >
-              <ZoomIn size={14} aria-hidden />
-            </button>
-          </Tip>
-          <span ref={zoomLabelRef} className="font-num w-9 text-right text-[11px] tabular-nums text-muted-foreground">
-            1.0×
-          </span>
-          <Tip label="Fit the whole take ( \ )">
-            <button type="button" className="studio-chip h-7 px-2" onClick={() => fit(true)}>
-              <Maximize2 size={12} aria-hidden />
-              Fit
-            </button>
-          </Tip>
         </div>
       </div>
 
       {/* Lanes */}
       <div className="flex">
-        <ul
-          className="relative w-9 shrink-0 border-r border-hairline sm:w-[92px]"
-          style={{ height: TIMELINE_HEIGHT }}
-          aria-hidden
-        >
+        <ul className="relative w-11 shrink-0" style={{ height: TIMELINE_HEIGHT }} aria-hidden>
           {LANES.map((lane) => {
             const meta = LANE_META[lane.id];
             const Icon = meta.icon;
             return (
               <li
                 key={lane.id}
-                className="absolute inset-x-0 flex items-center gap-2 px-3 text-xs font-semibold text-muted-foreground"
+                className="absolute inset-x-0 flex flex-col items-center justify-center gap-0.5 text-[9.5px] font-semibold text-muted-foreground"
                 style={{ top: lane.top, height: lane.height }}
+                title={meta.label}
               >
                 <span className={meta.tint}>
-                  <Icon size={13} aria-hidden />
+                  <Icon size={14} aria-hidden />
                 </span>
-                <span className="hidden sm:inline">{meta.label}</span>
+                {lane.height >= 44 ? <span>{meta.label}</span> : null}
               </li>
             );
           })}
-          <li className="absolute inset-x-0 top-0 border-b border-hairline" style={{ height: RULER_HEIGHT }} />
         </ul>
 
-        <div className="relative min-w-0 flex-1 select-none px-2" style={{ height: TIMELINE_HEIGHT }}>
+        <div className="relative min-w-0 flex-1 select-none pr-3" style={{ height: TIMELINE_HEIGHT }}>
           <div ref={wrapRef} className="relative h-full w-full">
             <canvas ref={staticRef} className="absolute inset-0 h-full w-full" aria-hidden />
             <canvas
@@ -954,9 +925,9 @@ export function TimelinePanel({
       </div>
 
       {/* Minimap: the whole take with a draggable viewport window */}
-      <div className="flex border-t border-hairline">
-        <div className="w-9 shrink-0 border-r border-hairline sm:w-[92px]" aria-hidden />
-        <div className="min-w-0 flex-1 px-2 py-2">
+      <div className="flex">
+        <div className="w-11 shrink-0" aria-hidden />
+        <div className="min-w-0 flex-1 pb-2 pr-3 pt-1">
           <div
             className="relative touch-none select-none"
             style={{ height: MINIMAP_HEIGHT }}
@@ -1035,10 +1006,28 @@ export function TimelinePanel({
             accent
           />
         </dl>
-        <p className="hidden text-[11px] text-muted-foreground md:block">
-          Ctrl/⌘ scroll to zoom, Shift scroll to pan, + − to zoom, \ to fit, [ ] to step through cuts. Double-click to
-          frame, drag cut edges to trim, E to select an edge, ⌥←→ to nudge it.
-        </p>
+        {selectedEdge && selectedCut ? (
+          <span className="flex h-7 items-center gap-2 rounded-full bg-amber/10 pl-3 pr-1 text-[11px] font-semibold text-amber">
+            <span className="font-num tabular-nums">
+              {REASON[selectedCut.reason]}, {selectedEdge.side} edge at{" "}
+              {formatRulerTime(edgeTime(selectedCut, selectedEdge.side), 0.05)}
+            </span>
+            <span className="hidden font-medium text-amber/70 lg:inline">⌥←→ to nudge, ⇧ for 0.5 s, Esc to clear</span>
+            <button
+              type="button"
+              className="grid h-5 w-5 place-items-center rounded-full text-amber/80 hover:text-amber"
+              onClick={() => setSelectedEdge(null)}
+              aria-label="Deselect edge"
+            >
+              ×
+            </button>
+          </span>
+        ) : (
+          <p className="hidden text-[11px] text-muted-foreground lg:block">
+            Ctrl/⌘ scroll to zoom, \ to fit, [ ] to step through cuts, drag a cut&apos;s edge to trim, E then ⌥←→ to
+            nudge.
+          </p>
+        )}
       </div>
     </div>
   );
@@ -1067,6 +1056,134 @@ function Stat({ label, value, accent = false }: { label: string; value: string; 
       <dd className={accent ? "text-primary" : "text-ink"} data-stat={label}>
         {value}
       </dd>
+    </div>
+  );
+}
+
+/** Preview mode, Cut here and undo/redo: the left of the toolbar. */
+function EditTools({ onCutHere }: { onCutHere: () => void }) {
+  const mode = useStudioStore((state) => state.mode);
+  const setMode = useStudioStore((state) => state.setMode);
+  const markIn = useStudioStore((state) => state.markIn);
+  const canUndo = useStudioStore((state) => state.past.length > 0);
+  const canRedo = useStudioStore((state) => state.future.length > 0);
+  const undo = useStudioStore((state) => state.undo);
+  const redo = useStudioStore((state) => state.redo);
+  const busy = useStudioStore((state) => state.exportState.status === "running");
+
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex rounded-full bg-white/[0.055] p-0.5" role="radiogroup" aria-label="Preview mode">
+        {(["auto", "raw"] as const).map((value) => (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={mode === value}
+            className={`h-8 rounded-full px-2.5 text-xs font-semibold transition-colors duration-150 ${
+              mode === value ? "bg-raised text-ink shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]" : "studio-link"
+            }`}
+            onClick={() => setMode(value)}
+          >
+            {value === "auto" ? "Auto-Cut" : "Raw"}
+          </button>
+        ))}
+      </div>
+      <Tip
+        label={
+          markIn !== null
+            ? `Cut from ${formatElapsed(markIn * 1000)} to the playhead (S)`
+            : "Mark a cut at the playhead (S)"
+        }
+      >
+        <button
+          type="button"
+          className="tl-btn"
+          onClick={onCutHere}
+          disabled={busy}
+          aria-pressed={markIn !== null}
+          aria-label={markIn !== null ? "Cut to here" : "Cut here"}
+        >
+          <Scissors size={14} aria-hidden />
+          <span className={markIn !== null ? "" : "hidden @5xl:inline"}>
+            {markIn !== null ? "Cut to here" : "Cut here"}
+          </span>
+        </button>
+      </Tip>
+      <Tip label="Undo (Ctrl/⌘ Z)">
+        <button
+          type="button"
+          className="tl-btn tl-btn-icon"
+          onClick={undo}
+          disabled={!canUndo || busy}
+          aria-label="Undo"
+        >
+          <Undo2 size={15} aria-hidden />
+        </button>
+      </Tip>
+      <Tip label="Redo (Ctrl/⌘ Shift Z)">
+        <button
+          type="button"
+          className="tl-btn tl-btn-icon"
+          onClick={redo}
+          disabled={!canRedo || busy}
+          aria-label="Redo"
+        >
+          <Redo2 size={15} aria-hidden />
+        </button>
+      </Tip>
+    </div>
+  );
+}
+
+/** Current time, previous/next cut around a big play button, and the take's length. */
+function Transport({ onToggle, onPrev, onNext }: { onToggle: () => void; onPrev: () => void; onNext: () => void }) {
+  const playing = useStudioStore((state) => state.playing);
+  // Readouts show tenths, so re-render at most 10×/s instead of every frame.
+  const currentTime = useStudioStore((state) => Math.floor(state.currentTime * 10) / 10);
+  const cutList = useStudioStore((state) => state.cutList);
+  const busy = useStudioStore((state) => state.exportState.status === "running");
+  const final = cutList ? rawToFinal(cutList.kept, currentTime) : 0;
+
+  return (
+    <div className="flex items-center justify-center gap-3">
+      <div className="w-[4.75rem] text-right font-num tabular-nums">
+        <p className="text-[15px] font-semibold leading-5 text-ink">{formatElapsed(currentTime * 1000)}</p>
+        <p className="text-[10.5px] leading-4 text-muted-foreground">final {formatElapsed(final * 1000)}</p>
+      </div>
+      <Tip label="Previous cut ( [ )">
+        <button type="button" className="tl-btn tl-btn-icon" onClick={onPrev} aria-label="Previous cut">
+          <SkipBack size={15} fill="currentColor" aria-hidden />
+        </button>
+      </Tip>
+      <Tip label={playing ? "Pause (Space)" : "Play (Space)"}>
+        <button
+          type="button"
+          className="tl-play"
+          onClick={onToggle}
+          disabled={busy}
+          aria-label={playing ? "Pause" : "Play"}
+        >
+          {playing ? (
+            <Pause size={18} fill="currentColor" aria-hidden />
+          ) : (
+            <Play size={18} fill="currentColor" className="translate-x-px" aria-hidden />
+          )}
+        </button>
+      </Tip>
+      <Tip label="Next cut ( ] )">
+        <button type="button" className="tl-btn tl-btn-icon" onClick={onNext} aria-label="Next cut">
+          <SkipForward size={15} fill="currentColor" aria-hidden />
+        </button>
+      </Tip>
+      <div className="w-[4.75rem] font-num tabular-nums">
+        <p className="text-[15px] font-medium leading-5 text-muted-foreground">
+          {formatElapsed((cutList?.rawSec ?? 0) * 1000)}
+        </p>
+        <p className="text-[10.5px] leading-4 text-muted-foreground">
+          final {formatElapsed((cutList?.finalSec ?? 0) * 1000)}
+        </p>
+      </div>
     </div>
   );
 }

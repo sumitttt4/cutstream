@@ -1,6 +1,28 @@
 import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
-import { Check, Download, HardDrive, Minus, Plus, Scissors, ShieldCheck, Video } from "lucide-react";
+import {
+  Camera,
+  Captions,
+  Check,
+  Crop,
+  Download,
+  EyeOff,
+  FileJson,
+  Gauge,
+  HardDrive,
+  ImagePlay,
+  LifeBuoy,
+  MousePointerClick,
+  Pause,
+  Plus,
+  Proportions,
+  RotateCcw,
+  Scissors,
+  ShieldCheck,
+  Timer,
+  Video,
+  type LucideIcon,
+} from "lucide-react";
 import exportShot from "@/assets/landing/export.jpg";
 import framedShot from "@/assets/landing/framed-export.jpg";
 import recordingShot from "@/assets/landing/recording.jpg";
@@ -98,23 +120,113 @@ const FEATURES: Feature[] = [
   },
 ];
 
-/** Competitors as their public listings describe them (checked 8 December 2026). */
-const COMPARE_COLUMNS = [
-  { name: "CutStream", price: `${PRO_PRICE_LABEL} once`, highlight: true },
-  { name: "Screen Studio", price: "$108/yr, Mac only", highlight: false },
-  { name: "ScreenSmooth", price: "$79 once", highlight: false },
-  { name: "Screenlet", price: "$29 once", highlight: false },
+/** What usually costs an editing session, and what CutStream does about it while you record. */
+const FIXES: Array<{ icon: LucideIcon; tone: string; problem: string; fix: string }> = [
+  {
+    icon: Timer,
+    tone: "text-amber",
+    problem: "You pause to think.",
+    fix: "The loudness meter marks the gap and it's cut as silence, with a little breath left on each side.",
+  },
+  {
+    icon: Pause,
+    tone: "text-teal",
+    problem: "The page takes ages to load.",
+    fix: "A frozen screen with nothing said is cut as idle time. Typing and clicking in silence are kept.",
+  },
+  {
+    icon: RotateCcw,
+    tone: "text-pink",
+    problem: "You fumble a sentence.",
+    fix: "Press X. The last 5 seconds are dropped and you carry on talking, without stopping the take.",
+  },
+  {
+    icon: MousePointerClick,
+    tone: "text-primary",
+    problem: "Your cursor is lost on a big screen.",
+    fix: "With the extension, clicks and typing become smooth zooms and the cursor glides instead of jittering.",
+  },
 ];
 
-type Cell = true | false | "unlisted" | string;
+/** The rest of the studio, all in the free plan. */
+const TOOLKIT: Array<{ icon: LucideIcon; title: string; body: string }> = [
+  {
+    icon: Captions,
+    title: "Captions",
+    body: "Transcribed on your device by a speech model in the browser. Burn them in or download SRT, VTT or text.",
+  },
+  {
+    icon: Camera,
+    title: "Webcam bubble",
+    body: "Your camera is recorded as its own file, then placed, sized and shaped in review.",
+  },
+  {
+    icon: Crop,
+    title: "Crop",
+    body: "Trim the edges of the screen once for the whole take. Zooms happen inside the crop.",
+  },
+  {
+    icon: EyeOff,
+    title: "Blur areas",
+    body: "Hide an email, a token or a tab for just the seconds it's on screen.",
+  },
+  {
+    icon: Gauge,
+    title: "Speed sections",
+    body: "Fast-forward an install or a build. Sped-up parts are muted rather than chipmunked.",
+  },
+  {
+    icon: Proportions,
+    title: "Any format",
+    body: "Source, 16:9, 9:16, 1:1 or 4:5, fitted or filled. Fill crops follow your zooms and cursor.",
+  },
+  {
+    icon: ImagePlay,
+    title: "GIF export",
+    body: "Up to 30 seconds, with the same backdrop, zooms and blurs as the video.",
+  },
+  {
+    icon: FileJson,
+    title: "Edit list",
+    body: "Download the cuts as JSON to rebuild the edit in another tool, or keep the raw take.",
+  },
+  {
+    icon: LifeBuoy,
+    title: "Crash recovery",
+    body: "The take is saved every second, so a closed tab brings it back with its cuts.",
+  },
+];
 
-const COMPARE_ROWS: Array<{ label: string; cells: Cell[] }> = [
-  { label: "Price", cells: [`${PRO_PRICE_LABEL} once, free tier`, "$108 a year", "$79 once", "$29 once"] },
-  { label: "Windows and Linux", cells: [true, false, true, true] },
-  { label: "Auto-cuts dead air while you record", cells: [true, "unlisted", "unlisted", "unlisted"] },
-  { label: "Auto-zoom and smooth cursor", cells: [true, true, true, true] },
-  { label: "3D tilt", cells: ["Pro", "unlisted", "unlisted", "unlisted"] },
-  { label: "Watermark-free 4K MP4", cells: ["Pro", "unlisted", "unlisted", "unlisted"] },
+/** Real keys, as the studio and the extension handle them. */
+const SHORTCUTS: Array<{ title: string; keys: Array<[string, string]> }> = [
+  {
+    title: "While recording",
+    keys: [
+      ["X", "Retake: cut the last 5 seconds"],
+      ["M", "Start or end a manual cut"],
+      ["P", "Pause or resume"],
+      ["Esc", "Stop and open the review"],
+    ],
+  },
+  {
+    title: "From any tab, with the extension",
+    keys: [
+      ["Alt ⇧ X", "Retake"],
+      ["Alt ⇧ P", "Pause or resume"],
+      ["Alt ⇧ S", "Stop"],
+    ],
+  },
+  {
+    title: "In review",
+    keys: [
+      ["Space", "Play or pause"],
+      ["S", "Cut from a mark to the playhead"],
+      ["[ ]", "Previous or next cut"],
+      ["E", "Select the nearest cut edge"],
+      ["⌥ ← →", "Nudge it by a frame"],
+      ["⌘ Z", "Undo"],
+    ],
+  },
 ];
 
 const STEPS = [
@@ -156,6 +268,10 @@ export const LANDING_FAQ = [
     a: "The take is written to disk every second. Reopen CutStream and the recovery banner brings it back with its cuts.",
   },
   {
+    q: "Do I need the Chrome extension?",
+    a: "No. Recording, auto-cut, captions, editing and export all work in the studio tab. The extension adds click auto-zoom, the smooth cursor, shortcut overlays and a recording timer in the toolbar, for tab recordings.",
+  },
+  {
     q: "Can I undo a cut?",
     a: "Always. Cuts never touch the recording; they're an edit list on top of it. Restore, re-cut, trim or reset any of them, with full undo and redo.",
   },
@@ -180,11 +296,15 @@ export function LandingPage() {
         <Workbench />
         <FeatureRail />
         <div className="landing-hatch" aria-hidden />
+        <Fixes />
+        <div className="landing-hatch" aria-hidden />
         <Features />
+        <div className="landing-hatch" aria-hidden />
+        <Toolkit />
         <div className="landing-hatch" aria-hidden />
         <HowItWorks />
         <div className="landing-hatch" aria-hidden />
-        <Compare />
+        <Shortcuts />
         <div className="landing-hatch" aria-hidden />
         <Pricing />
         <div className="landing-hatch" aria-hidden />
@@ -217,8 +337,11 @@ function Nav() {
           <a className="studio-link px-2 py-2.5" href="#features">
             Features
           </a>
-          <a className="studio-link px-2 py-2.5" href="#compare">
-            Compare
+          <a className="studio-link px-2 py-2.5" href="#toolkit">
+            Studio
+          </a>
+          <a className="studio-link px-2 py-2.5" href="#how">
+            How it works
           </a>
           <a className="studio-link px-2 py-2.5" href="#pricing">
             Pricing
@@ -261,8 +384,8 @@ function Hero() {
           Turn messy localhost demos into studio launch videos in 1 click.
         </h1>
         <p className="max-w-[38rem] text-pretty text-base leading-7 text-muted-foreground sm:text-lg">
-          Auto-zooms on clicks, smooths your cursor, and auto-cuts dead air while you record.{" "}
-          <span className="text-ink">{PRO_PRICE_LABEL} once</span>, no $108/yr Mac subscription.
+          Auto-zooms on clicks, smooths your cursor, and auto-cuts dead air while you record. Free to use, with an
+          optional <span className="text-ink">{PRO_PRICE_LABEL} one-time</span> Pro upgrade.
         </p>
         <div className="flex flex-wrap items-center justify-center gap-2.5">
           {EXTENSION_URL ? (
@@ -501,78 +624,96 @@ function BeforeAfter() {
   );
 }
 
-function CompareCell({ value }: { value: Cell }) {
-  if (value === true)
-    return (
-      <span className="inline-flex items-center gap-1.5 text-ink">
-        <Check size={15} className="text-primary" aria-hidden />
-        Yes
-      </span>
-    );
-  if (value === false)
-    return (
-      <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-        <Minus size={15} aria-hidden />
-        No
-      </span>
-    );
-  if (value === "unlisted") return <span className="text-muted-foreground">Not listed</span>;
-  return <span className="text-ink">{value}</span>;
+function Fixes() {
+  return (
+    <section className="landing-corners" aria-labelledby="fixes">
+      <SectionHeading
+        id="fixes"
+        title="Recording is quick. Editing is the slow part."
+        body="Most of a screen recording's editing time goes on the same four fixes. CutStream makes them while you talk, so the take is already edited when you press stop."
+      />
+      <ul className="grid border-t border-hairline sm:grid-cols-2">
+        {FIXES.map((item, index) => {
+          const Icon = item.icon;
+          return (
+            <li
+              key={item.problem}
+              className={`flex gap-4 border-hairline p-6 sm:p-8 ${index % 2 === 0 ? "sm:border-r" : ""} ${
+                index < FIXES.length - 1 ? "border-b" : ""
+              } ${index === FIXES.length - 2 ? "sm:border-b-0" : ""}`}
+            >
+              <Icon size={20} className={`mt-0.5 shrink-0 ${item.tone}`} aria-hidden />
+              <div className="flex flex-col gap-1.5">
+                <h3 className="text-lg font-semibold tracking-[-0.02em]">{item.problem}</h3>
+                <p className="text-pretty text-sm leading-6 text-muted-foreground">{item.fix}</p>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
 }
 
-function Compare() {
+function Toolkit() {
   return (
-    <section className="landing-corners" aria-labelledby="compare">
+    <section className="landing-corners" aria-labelledby="toolkit">
       <SectionHeading
-        id="compare"
-        title="Studio polish without the subscription."
-        body="The auto-zoom recorders look great. None of them advertise cutting your pauses while you talk, and the best known one is Mac-only and billed yearly."
+        id="toolkit"
+        title="Everything else a launch video needs."
+        body="All of it is in the free plan and all of it runs in your browser. Pro only changes the export: no corner pill, 1080p and 4K, 3D tilt and your own backgrounds."
       />
-      <div className="overflow-x-auto border-t border-hairline">
-        <table className="w-full min-w-[720px] border-collapse text-left text-sm">
-          <caption className="sr-only">CutStream compared with Screen Studio, ScreenSmooth and Screenlet</caption>
-          <thead>
-            <tr className="border-b border-hairline">
-              <th scope="col" className="px-5 py-4 font-medium text-muted-foreground sm:px-8">
-                <span className="sr-only">Feature</span>
-              </th>
-              {COMPARE_COLUMNS.map((column) => (
-                <th
-                  key={column.name}
-                  scope="col"
-                  className={`px-4 py-4 align-bottom ${column.highlight ? "bg-primary/[0.07]" : ""}`}
-                >
-                  <span className={`block font-semibold ${column.highlight ? "text-ink" : ""}`}>{column.name}</span>
-                  <span className="font-num block text-xs font-normal tabular-nums text-muted-foreground">
-                    {column.price}
-                  </span>
-                </th>
+      <ul className="grid gap-px border-t border-hairline bg-white/[0.08] sm:grid-cols-2 lg:grid-cols-3">
+        {TOOLKIT.map((tool) => {
+          const Icon = tool.icon;
+          return (
+            <li
+              key={tool.title}
+              className="flex flex-col gap-2 bg-canvas p-6 sm:p-7 sm:last:col-span-2 lg:last:col-span-1"
+            >
+              <Icon size={18} className="text-muted-foreground" aria-hidden />
+              <h3 className="mt-2 text-[15px] font-semibold">{tool.title}</h3>
+              <p className="text-pretty text-sm leading-6 text-muted-foreground">{tool.body}</p>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function Shortcuts() {
+  return (
+    <section className="landing-corners" aria-labelledby="shortcuts">
+      <SectionHeading
+        id="shortcuts"
+        title="Keep your hands on the keyboard."
+        body="Single keys while you record, so you never reach for the mouse mid-sentence. The extension's hotkeys work from any Chrome tab, including the one you're recording."
+      />
+      <div className="grid border-t border-hairline md:grid-cols-3">
+        {SHORTCUTS.map((group, index) => (
+          <div
+            key={group.title}
+            className={`flex flex-col gap-4 border-hairline p-6 sm:p-8 ${
+              index < SHORTCUTS.length - 1 ? "border-b md:border-b-0 md:border-r" : ""
+            }`}
+          >
+            <h3 className="text-sm font-semibold text-muted-foreground">{group.title}</h3>
+            <dl className="flex flex-col gap-3 text-sm">
+              {group.keys.map(([key, label]) => (
+                <div key={key} className="flex items-center justify-between gap-4">
+                  <dt className="text-pretty">{label}</dt>
+                  <dd>
+                    <kbd className="whitespace-nowrap rounded-[6px] border border-control-line bg-surface px-2 py-1 font-num text-xs text-ink">
+                      {key}
+                    </kbd>
+                  </dd>
+                </div>
               ))}
-            </tr>
-          </thead>
-          <tbody>
-            {COMPARE_ROWS.map((row) => (
-              <tr key={row.label} className="border-b border-hairline last:border-b-0">
-                <th scope="row" className="px-5 py-3.5 font-medium sm:px-8">
-                  {row.label}
-                </th>
-                {row.cells.map((cell, index) => (
-                  <td
-                    key={COMPARE_COLUMNS[index].name}
-                    className={`px-4 py-3.5 ${COMPARE_COLUMNS[index].highlight ? "bg-primary/[0.07]" : ""}`}
-                  >
-                    <CompareCell value={cell} />
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+            </dl>
+          </div>
+        ))}
       </div>
-      <p className="border-t border-hairline px-5 py-4 text-xs leading-5 text-muted-foreground sm:px-8">
-        From each product&apos;s public listing in December 2026. &ldquo;Not listed&rdquo; means we couldn&apos;t find
-        it advertised, not that it&apos;s missing. Names are trademarks of their owners.
-      </p>
     </section>
   );
 }
