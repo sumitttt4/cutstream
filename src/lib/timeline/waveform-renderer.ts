@@ -80,20 +80,20 @@ const { amber: AMBER, blue: BLUE, lavender: LAVENDER, teal: TEAL, sky: SKY, pink
 const TROUGH_FILL = "rgba(255, 255, 255, 0.035)";
 const TROUGH_STROKE = "rgba(255, 255, 255, 0.045)";
 
-/** Solid cut blocks (top → bottom), so a cut reads as an object, like a clip. */
-const CUT_FILL: Record<CutReason, [string, string]> = {
-  silence: ["rgb(255, 207, 92)", "rgb(240, 172, 40)"],
-  idle: ["rgb(190, 168, 255)", "rgb(155, 124, 246)"],
-  retake: ["rgb(112, 136, 255)", "rgb(70, 98, 245)"],
-  manual: ["rgb(248, 142, 196)", "rgb(236, 98, 166)"],
+/** Each reason's hue (RGB triplet). */
+const CUT_RGB: Record<CutReason, string> = {
+  silence: AMBER,
+  idle: LAVENDER,
+  retake: BLUE,
+  manual: PINK,
 };
 
-/** Dark ink on the light blocks, white on retake blue (all pass AA). */
+/** Labels: a light tint of the reason's hue on its dark glass block. */
 const CUT_TEXT: Record<CutReason, string> = {
-  silence: "rgba(46, 30, 0, 0.92)",
-  idle: "rgba(30, 16, 66, 0.92)",
-  retake: "rgba(255, 255, 255, 1)",
-  manual: "rgba(60, 6, 34, 0.94)",
+  silence: "rgb(255, 226, 158)",
+  idle: "rgb(222, 211, 255)",
+  retake: "rgb(198, 208, 255)",
+  manual: "rgb(255, 205, 230)",
 };
 
 /** Minimap ticks per reason, matching the Cuts lane. */
@@ -219,7 +219,7 @@ export function drawTimelineStatic(ctx: CanvasRenderingContext2D, scene: Timelin
 
   // Take lane: solid kept clips with a thumbnail and a title; hatched ghosts for removed media.
   for (const cut of removed) {
-    if (visible(cut.start, cut.end)) ghost(ctx, toX(cut.start), toX(cut.end), takeLane, width);
+    if (visible(cut.start, cut.end)) ghost(ctx, toX(cut.start), toX(cut.end), takeLane, width, CUT_RGB[cut.reason]);
   }
   scene.kept.forEach((span, index) => {
     if (!visible(span.start, span.end)) return;
@@ -235,7 +235,7 @@ export function drawTimelineStatic(ctx: CanvasRenderingContext2D, scene: Timelin
 
   // Audio lane.
   for (const cut of removed) {
-    if (visible(cut.start, cut.end)) ghost(ctx, toX(cut.start), toX(cut.end), audioLane, width);
+    if (visible(cut.start, cut.end)) ghost(ctx, toX(cut.start), toX(cut.end), audioLane, width, CUT_RGB[cut.reason]);
   }
   for (const span of scene.kept) {
     if (!visible(span.start, span.end)) continue;
@@ -252,11 +252,7 @@ export function drawTimelineStatic(ctx: CanvasRenderingContext2D, scene: Timelin
     if (!box) continue;
     const hovered = cut.id === scene.hoverCutId;
     if (cut.active) {
-      const [top, bottom] = CUT_FILL[cut.reason];
-      const fill = ctx.createLinearGradient(0, cutsLane.top, 0, cutsLane.top + cutsLane.height);
-      fill.addColorStop(0, top);
-      fill.addColorStop(1, bottom);
-      clip(ctx, box.x, cutsLane.top, box.w, cutsLane.height, fill, hovered ? "rgba(255, 255, 255, 0.9)" : null);
+      glassBlock(ctx, box, cutsLane, CUT_RGB[cut.reason], hovered);
     } else {
       ctx.save();
       ctx.setLineDash([3, 3]);
@@ -268,18 +264,16 @@ export function drawTimelineStatic(ctx: CanvasRenderingContext2D, scene: Timelin
     }
     centredLabel(
       ctx,
-      box,
+      { ...box, labelX: cut.active ? box.labelX + 4 : box.labelX },
       cutsLane,
       [`${CUT_LABEL[cut.reason]} ${(cut.end - cut.start).toFixed(1)}s`, CUT_LABEL[cut.reason]],
       cut.active ? CUT_TEXT[cut.reason] : "rgba(255, 255, 255, 0.5)",
       scene.sansFont,
     );
     // Trimmed cuts carry thin inner grips so edited bounds are recognisable.
-    if (cut.trimmed && box.w > 10) {
-      ctx.fillStyle = cut.active ? "rgba(0, 0, 0, 0.35)" : `rgba(${AMBER}, 0.9)`;
-      roundRect(ctx, box.x + 3, cutsLane.top + 7, 2, cutsLane.height - 14, 1);
-      ctx.fill();
-      roundRect(ctx, box.x + box.w - 5, cutsLane.top + 7, 2, cutsLane.height - 14, 1);
+    if (cut.trimmed && box.w > 12) {
+      ctx.fillStyle = `rgba(${CUT_RGB[cut.reason]}, 0.9)`;
+      roundRect(ctx, box.x + box.w - 6, cutsLane.top + 8, 2, cutsLane.height - 16, 1);
       ctx.fill();
     }
   }
@@ -638,14 +632,49 @@ function clip(
   }
 }
 
-function ghost(ctx: CanvasRenderingContext2D, x0: number, x1: number, lane: LaneBox, width: number) {
+/**
+ * An active cut: dark glass tinted with the reason's hue, a hairline of the
+ * hue around it and a bright accent bar on its leading edge.
+ */
+function glassBlock(ctx: CanvasRenderingContext2D, box: ClipBox, lane: LaneBox, rgb: string, hovered: boolean) {
+  const radius = Math.min(CLIP_RADIUS, box.w / 2);
+  const fill = ctx.createLinearGradient(0, lane.top, 0, lane.top + lane.height);
+  fill.addColorStop(0, `rgba(${rgb}, ${hovered ? 0.34 : 0.24})`);
+  fill.addColorStop(1, `rgba(${rgb}, ${hovered ? 0.2 : 0.11})`);
+  ctx.fillStyle = fill;
+  roundRect(ctx, box.x, lane.top, box.w, lane.height, radius);
+  ctx.fill();
+  ctx.strokeStyle = `rgba(${rgb}, ${hovered ? 0.95 : 0.5})`;
+  ctx.lineWidth = 1;
+  roundRect(ctx, box.x + 0.5, lane.top + 0.5, box.w - 1, lane.height - 1, radius);
+  ctx.stroke();
+  if (box.w > 8) {
+    ctx.save();
+    roundRect(ctx, box.x, lane.top, box.w, lane.height, radius);
+    ctx.clip();
+    ctx.fillStyle = `rgb(${rgb})`;
+    ctx.fillRect(box.x, lane.top, 3, lane.height);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+    ctx.fillRect(box.x + 3, lane.top + 0.5, box.w - 3, 1);
+    ctx.restore();
+  }
+}
+
+function ghost(
+  ctx: CanvasRenderingContext2D,
+  x0: number,
+  x1: number,
+  lane: LaneBox,
+  width: number,
+  rgb: string | null = null,
+) {
   const a = Math.max(-8, x0);
   const b = Math.min(width + 8, x1);
   if (b - a <= 0.5) return;
   ctx.save();
   roundRect(ctx, a + CLIP_GAP, lane.top, Math.max(1, b - a - CLIP_GAP * 2), lane.height, CLIP_RADIUS);
   ctx.clip();
-  ctx.fillStyle = "rgba(255, 255, 255, 0.022)";
+  ctx.fillStyle = rgb ? `rgba(${rgb}, 0.05)` : "rgba(255, 255, 255, 0.022)";
   ctx.fillRect(a, lane.top, b - a, lane.height);
   const pattern = hatchPattern(ctx);
   if (pattern) {

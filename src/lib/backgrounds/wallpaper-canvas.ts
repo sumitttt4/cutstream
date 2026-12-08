@@ -5,6 +5,7 @@
  */
 
 import { ditherColors } from "@/lib/backgrounds/dither";
+import { libraryImage, libraryImageSrc } from "@/lib/backgrounds/image-library";
 import { renderScene } from "@/lib/backgrounds/scenes";
 import { renderGeneratedArt, renderShaderScene } from "@/lib/backgrounds/shader-render";
 import type { BackgroundChoice } from "@/lib/backgrounds/types";
@@ -75,6 +76,19 @@ export async function paintWallpaper(
     return out;
   }
 
+  if (choice.kind === "image") {
+    if (!libraryImage(choice.image)) return null;
+    ctx.imageSmoothingEnabled = choice.finish === "photo";
+    ctx.imageSmoothingQuality = "high";
+    const image = await loadBitmap(await libraryImageUrl(choice.image, choice.finish));
+    try {
+      drawCover(ctx, image, width, height);
+    } finally {
+      image.close();
+    }
+    return out;
+  }
+
   const image = await loadBitmap(choice.dataUrl);
   try {
     drawCover(ctx, image, width, height);
@@ -82,6 +96,29 @@ export async function paintWallpaper(
     image.close();
   }
   return out;
+}
+
+const ditheredLibrary = new Map<string, Promise<string>>();
+
+/**
+ * A library image's URL: the bundled JPEG for a photo, or a PNG data URL of
+ * it dithered like an upload (made once per image and cached).
+ */
+export function libraryImageUrl(id: string, finish: "dither" | "photo"): Promise<string> {
+  const src = libraryImageSrc(id);
+  if (finish === "photo") return Promise.resolve(src);
+  let pending = ditheredLibrary.get(id);
+  if (!pending) {
+    pending = fetch(src)
+      .then((response) => {
+        if (!response.ok) throw new Error(`Could not load ${src}`);
+        return response.blob();
+      })
+      .then(ditherUpload);
+    pending.catch(() => ditheredLibrary.delete(id));
+    ditheredLibrary.set(id, pending);
+  }
+  return pending;
 }
 
 /** Bakes the drop shadow under the recording into the wallpaper, so frames only clip and draw. */

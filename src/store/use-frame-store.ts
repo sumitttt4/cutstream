@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
+import { LIBRARY_IMAGES } from "@/lib/backgrounds/image-library";
 import type { SceneKind } from "@/lib/backgrounds/scenes";
 import type { ShaderSceneKind } from "@/lib/backgrounds/shader-scenes";
 import { NO_BACKGROUND, type BackgroundChoice } from "@/lib/backgrounds/types";
@@ -91,6 +92,11 @@ export const useFrameStore = create<FrameState>()(
         if (current.kind === "generated") get().generate();
         else if (current.kind === "scene" || current.kind === "shader")
           set({ background: { ...current, seed: randomSeed() } });
+        else if (current.kind === "image") {
+          const others = LIBRARY_IMAGES.filter((image) => image.id !== current.image);
+          const next = others[Math.floor(Math.random() * others.length)];
+          if (next) set({ background: { ...current, image: next.id } });
+        }
       },
       setUpload: (dataUrl, name) => {
         const upload = { kind: "upload" as const, dataUrl, name };

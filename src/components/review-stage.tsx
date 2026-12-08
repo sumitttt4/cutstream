@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject as Ref } from "react";
 import type { RefObject } from "react";
 import { cancelActiveExport } from "@/components/export-panel";
-import { sceneDataUrl } from "@/lib/backgrounds/wallpaper-canvas";
+import { libraryImageUrl, sceneDataUrl } from "@/lib/backgrounds/wallpaper-canvas";
 import { useCameraPlan } from "@/components/use-camera-plan";
 import { useCaptions } from "@/components/use-captions";
 import { cueAt, type CaptionCue, type CaptionSettings } from "@/lib/captions/captions";
@@ -279,6 +279,8 @@ function useStageGeometry(raw: { width: number; height: number } | null, crop: N
   const storedLayout = useFrameStore((state) => state.layout);
   const layout = editing ? { aspect: "source" as const, fit: storedLayout.fit } : storedLayout;
   const image = useWallpaperPreview(background);
+  const smoothWallpaper =
+    background.kind === "shader" || (background.kind === "image" && background.finish === "photo");
 
   return useMemo(() => {
     if (!raw) return null;
@@ -324,7 +326,7 @@ function useStageGeometry(raw: { width: number; height: number } | null, crop: N
           ...area,
           backgroundImage: `url(${image})`,
           // Dithered art keeps its hard pixels; shaders are smooth.
-          imageRendering: background.kind === "shader" ? "auto" : "pixelated",
+          imageRendering: smoothWallpaper ? "auto" : "pixelated",
           backgroundSize: "cover",
           backgroundPosition: "center",
         }
@@ -376,7 +378,7 @@ function useStageGeometry(raw: { width: number; height: number } | null, crop: N
     style.radius,
     style.shadow,
     style.chrome,
-    background.kind,
+    smoothWallpaper,
     watermark,
   ]);
 }
@@ -641,14 +643,19 @@ function useWallpaperPreview(background: BackgroundChoice): string | null {
       ? `${background.shader}:${background.seed}`
       : background.kind === "generated"
         ? `generated:${background.seed}`
-        : null;
+        : background.kind === "image"
+          ? `image:${background.image}:${background.finish}`
+          : null;
   useEffect(() => {
-    if ((background.kind !== "shader" && background.kind !== "generated") || !shaderKey) return;
+    if ((background.kind !== "shader" && background.kind !== "generated" && background.kind !== "image") || !shaderKey)
+      return;
     let cancelled = false;
     const render =
       background.kind === "shader"
         ? shaderSceneDataUrl(background.shader, background.seed, 640, 360)
-        : generatedArtDataUrl(background.seed, 640, 360);
+        : background.kind === "image"
+          ? libraryImageUrl(background.image, background.finish)
+          : generatedArtDataUrl(background.seed, 640, 360);
     void render.then(
       (url) => {
         if (!cancelled) setShader({ key: shaderKey, url });
@@ -659,7 +666,7 @@ function useWallpaperPreview(background: BackgroundChoice): string | null {
       cancelled = true;
     };
   }, [background, shaderKey]);
-  if (background.kind === "shader" || background.kind === "generated") {
+  if (background.kind === "shader" || background.kind === "generated" || background.kind === "image") {
     return shader && shader.key === shaderKey ? shader.url : null;
   }
   return sync;

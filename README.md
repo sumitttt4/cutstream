@@ -2,7 +2,7 @@
 
 A browser-native screen recorder that cuts dead air while you record, zooms in on your clicks and frames the take as a studio launch video. Stop opens a pre-trimmed timeline.
 
-Free: unlimited recordings, auto-cut, the X retake hotkey, captions, webcam bubble, backdrops, window frame, auto-zoom (with the Chrome extension), crop, blur, speed sections, 16:9, 9:16 and 1:1, GIF and unlimited 720p exports with a small "Made with CutStream" corner pill. **Lifetime Pro** (one-time licence key, no account) removes the pill and unlocks 1080p and 4K MP4, 3D tilt on click zooms and your own background images.
+Free: unlimited recordings, auto-cut, the X retake hotkey, captions, webcam bubble, backdrops (generated scenes, shaders and 31 image backdrops, dithered or as photos), window frame, auto-zoom (with the Chrome extension), crop, blur, speed sections, 16:9, 9:16 and 1:1, GIF and unlimited 720p exports with a small "Made with CutStream" corner pill. **Lifetime Pro** (one-time licence key, no account) removes the pill and unlocks 1080p and 4K MP4, 3D tilt on click zooms and your own background images.
 
 - **Capture:** screen + mic (or a one-click Live Demo) recorded untouched with MediaRecorder, chunked every second to the Origin Private File System, so a crashed or reloaded tab can recover the take.
 - **Live detection:** AudioWorklet loudness envelope (80 Hz high-pass, 50 ms RMS dBFS) and a 64×36 frame-diff sampler feed a pure hysteresis gate. Silent stretches become `silence` or `idle` (frozen screen) cuts in a non-destructive Cut-List.

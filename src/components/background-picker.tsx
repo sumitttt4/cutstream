@@ -5,6 +5,12 @@ import { ProTag } from "@/components/licence-dialog";
 import { RangeSlider } from "@/components/range-slider";
 import { PlusIcon, RefreshIcon, UploadIcon } from "@/components/ui/animated-icons";
 import { Button } from "@/components/ui/button";
+import {
+  LIBRARY_IMAGES,
+  LIBRARY_PREVIEW_COUNT,
+  libraryThumbSrc,
+  type ImageFinish,
+} from "@/lib/backgrounds/image-library";
 import { SCENES, type SceneKind } from "@/lib/backgrounds/scenes";
 import { generatedArtDataUrl, shaderSceneDataUrl } from "@/lib/backgrounds/shader-render";
 import { SHADER_SCENES, type ShaderSceneKind } from "@/lib/backgrounds/shader-scenes";
@@ -93,7 +99,10 @@ export function BackgroundPicker() {
         <span id="bg-label" className="text-[13px] text-muted-foreground">
           Background
         </span>
-        {background.kind === "scene" || background.kind === "shader" || background.kind === "generated" ? (
+        {background.kind === "scene" ||
+        background.kind === "shader" ||
+        background.kind === "generated" ||
+        background.kind === "image" ? (
           <Button size="sm" variant="ghost" className="-mr-1.5 h-7 text-muted-foreground" onClick={shuffle}>
             <RefreshIcon size={14} aria-hidden />
             Shuffle
@@ -149,6 +158,7 @@ export function BackgroundPicker() {
           )}
         </Swatch>
       </div>
+      <ImageLibrary />
       <span id="generate-label" className="text-[13px] text-muted-foreground">
         Generated
       </span>
@@ -210,7 +220,7 @@ export function BackgroundPicker() {
       />
       <p className="text-xs leading-5 text-muted-foreground">
         Your recording sits on the wallpaper in the exported video. Uploads (Pro) are dithered to match and stay in this
-        browser. Shaders by Paper (paper.design).
+        browser. Images from the dither-assets library. Shaders by Paper (paper.design).
       </p>
 
       {framed ? (
@@ -252,6 +262,80 @@ export function BackgroundPicker() {
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** Bundled image backdrops, dithered or as photos; free on every plan. */
+function ImageLibrary() {
+  const background = useFrameStore((state) => state.background);
+  const setBackground = useFrameStore((state) => state.setBackground);
+  const [finishPref, setFinishPref] = useState<ImageFinish>("dither");
+  const selected = background.kind === "image" ? background.image : null;
+  const finish: ImageFinish = background.kind === "image" ? background.finish : finishPref;
+  const selectedIndex = LIBRARY_IMAGES.findIndex((image) => image.id === selected);
+  const [expanded, setExpanded] = useState(false);
+  const showAll = expanded || selectedIndex >= LIBRARY_PREVIEW_COUNT;
+  const visible = showAll ? LIBRARY_IMAGES : LIBRARY_IMAGES.slice(0, LIBRARY_PREVIEW_COUNT);
+
+  const pickFinish = (next: ImageFinish) => {
+    setFinishPref(next);
+    if (background.kind === "image") setBackground({ ...background, finish: next });
+  };
+
+  return (
+    <>
+      <div className="flex h-7 items-center justify-between">
+        <span id="image-label" className="text-[13px] text-muted-foreground">
+          Images
+        </span>
+        <div className="flex rounded-full bg-white/[0.055] p-0.5" role="radiogroup" aria-label="Image finish">
+          {(["dither", "photo"] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={finish === value}
+              onClick={() => pickFinish(value)}
+              className={`h-6 rounded-full px-2.5 text-[11px] font-semibold transition-colors duration-150 ${
+                finish === value ? "bg-raised text-ink" : "studio-link"
+              }`}
+            >
+              {value === "dither" ? "Dither" : "Photo"}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div role="group" aria-labelledby="image-label" className="-mt-1.5 grid grid-cols-4 gap-1.5">
+        {visible.map((image) => (
+          <Swatch
+            key={image.id}
+            label={image.label}
+            checked={selected === image.id}
+            onSelect={() => setBackground({ kind: "image", image: image.id, finish })}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element -- small static thumbnail */}
+            <img
+              src={libraryThumbSrc(image.id)}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              className="h-full w-full object-cover"
+            />
+          </Swatch>
+        ))}
+      </div>
+      {LIBRARY_IMAGES.length > LIBRARY_PREVIEW_COUNT ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="-mt-1 self-start text-muted-foreground"
+          onClick={() => setExpanded((value) => !value)}
+          disabled={selectedIndex >= LIBRARY_PREVIEW_COUNT}
+        >
+          {showAll ? "Show fewer" : `Show all ${LIBRARY_IMAGES.length}`}
+        </Button>
+      ) : null}
+    </>
   );
 }
 

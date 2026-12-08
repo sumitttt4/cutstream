@@ -1,3 +1,4 @@
+import type { ImageFinish } from "@/lib/backgrounds/image-library";
 import type { SceneKind } from "@/lib/backgrounds/scenes";
 import type { ShaderSceneKind } from "@/lib/backgrounds/shader-scenes";
 
@@ -9,6 +10,8 @@ export type BackgroundChoice =
   | { kind: "shader"; shader: ShaderSceneKind; seed: number }
   /** Generated art: a random shader, palette and finish from the seed. */
   | { kind: "generated"; seed: number }
+  /** A bundled library image (see image-library.ts), dithered or as a photo. */
+  | { kind: "image"; image: string; finish: ImageFinish }
   /** A user image, already dithered and downscaled, as a PNG data URL. */
   | { kind: "upload"; dataUrl: string; name: string };
 
