@@ -1,21 +1,23 @@
 import type { EdgeSide } from "@/lib/timeline/edges";
 import { nearestFrameIndex, type Filmstrip } from "@/lib/timeline/filmstrip";
 import { levelQuantiles, peakRange, type PeakPyramid } from "@/lib/timeline/peaks";
+import { drawIcon, type TimelineIcon } from "@/lib/timeline/timeline-icons";
 import { formatRulerTime, pxPerSec, rulerStep, type View } from "@/lib/timeline/viewport";
 import type { CutReason, CutSpan, KeptSpan } from "@/lib/types";
 
 /**
- * Multitrack timeline: a time ruler, then three recessed track troughs: Cuts
- * (one rounded block per cut), Take (kept segments as solid clips with a
- * thumbnail, removed media as hatched ghosts) and Audio (the waveform inside
- * matching clips). Draws only the visible `view`. All sizes are CSS pixels;
- * the renderer scales by devicePixelRatio.
+ * Multitrack timeline: a time ruler, then five recessed track troughs, each
+ * with its own hue: Cuts (a gradient block per cut, tinted by reason), Take
+ * (kept clips with a thumbnail and speed badges, removed media as tinted
+ * hatching), Audio (the level-coloured waveform), Zoom (auto-zoom segments)
+ * and Captions (cue chips). Draws only the visible `view`. All sizes are CSS
+ * pixels; the renderer scales by devicePixelRatio.
  */
 export const RULER_HEIGHT = 30;
-const LANE_GAP = 6;
+const LANE_GAP = 5;
 const PAD_Y = 4;
 
-export type TimelineLane = "cuts" | "take" | "audio";
+export type TimelineLane = "cuts" | "take" | "audio" | "zoom" | "captions";
 
 export interface LaneBox {
   id: TimelineLane;
@@ -25,9 +27,11 @@ export interface LaneBox {
 
 export const LANES: readonly LaneBox[] = (() => {
   const heights: Array<[TimelineLane, number]> = [
-    ["cuts", 36],
-    ["take", 58],
-    ["audio", 48],
+    ["cuts", 34],
+    ["take", 56],
+    ["audio", 46],
+    ["zoom", 28],
+    ["captions", 28],
   ];
   let top = RULER_HEIGHT + PAD_Y;
   return heights.map(([id, height]) => {
@@ -65,6 +69,11 @@ export const TIMELINE_COLORS = {
   sky: "96, 165, 250",
   pink: "244, 114, 182",
   ink: "237, 237, 237",
+  zoom: "56, 189, 248",
+  lime: "163, 230, 53",
+  orange: "251, 146, 60",
+  violet: "139, 92, 246",
+  rose: "251, 113, 133",
   takeTop: "rgb(104, 130, 255)",
   takeBottom: "rgb(61, 90, 241)",
   takeStroke: "rgba(160, 178, 255, 0.55)",
@@ -73,11 +82,32 @@ export const TIMELINE_COLORS = {
   waveCut: "rgba(255, 255, 255, 0.12)",
 } as const;
 
-const { amber: AMBER, blue: BLUE, lavender: LAVENDER, teal: TEAL, sky: SKY, pink: PINK, ink: INK } =
-  TIMELINE_COLORS;
+const {
+  amber: AMBER,
+  blue: BLUE,
+  lavender: LAVENDER,
+  teal: TEAL,
+  sky: SKY,
+  pink: PINK,
+  ink: INK,
+  zoom: ZOOM,
+  lime: LIME,
+  orange: ORANGE,
+  violet: VIOLET,
+  rose: ROSE,
+} = TIMELINE_COLORS;
 
-/** Recessed track trough behind every lane. */
-const TROUGH_FILL = "rgba(255, 255, 255, 0.035)";
+/** Each lane's hue: tints its trough and its gutter badge. */
+export const LANE_RGB: Record<TimelineLane, string> = {
+  cuts: AMBER,
+  take: BLUE,
+  audio: TEAL,
+  zoom: ZOOM,
+  captions: INK,
+};
+
+/** Recessed track trough behind every lane, washed with the lane's hue from the left. */
+const TROUGH_FILL = "rgba(255, 255, 255, 0.03)";
 const TROUGH_STROKE = "rgba(255, 255, 255, 0.045)";
 
 /** Each reason's hue (RGB triplet). */
@@ -88,12 +118,27 @@ const CUT_RGB: Record<CutReason, string> = {
   manual: PINK,
 };
 
-/** Labels: a light tint of the reason's hue on its dark glass block. */
+/** Two hues per reason, blended left → right across an active cut. */
+const CUT_GRADIENT: Record<CutReason, [string, string]> = {
+  silence: [AMBER, ORANGE],
+  idle: [LAVENDER, VIOLET],
+  retake: [SKY, BLUE],
+  manual: [PINK, ROSE],
+};
+
+/** Ink on the vivid blocks: dark on the warm ones, white on blue/violet (all ≥ 4.5:1). */
 const CUT_TEXT: Record<CutReason, string> = {
-  silence: "rgb(255, 226, 158)",
-  idle: "rgb(222, 211, 255)",
-  retake: "rgb(198, 208, 255)",
-  manual: "rgb(255, 205, 230)",
+  silence: "rgb(54, 30, 0)",
+  idle: "rgb(255, 255, 255)",
+  retake: "rgb(255, 255, 255)",
+  manual: "rgb(64, 4, 30)",
+};
+
+const CUT_ICON: Record<CutReason, TimelineIcon> = {
+  silence: "mute",
+  idle: "hourglass",
+  retake: "retake",
+  manual: "scissors",
 };
 
 /** Minimap ticks per reason, matching the Cuts lane. */
@@ -159,6 +204,38 @@ export interface TimelineScene {
   filmstrip: Filmstrip | null;
   /** The cut edge under the pointer or being dragged. */
   activeEdge: EdgeTarget | null;
+  /** Auto-zoom segments (raw seconds); `enabled` false when removed. Empty without pointer data. */
+  zooms: readonly TimelineZoom[];
+  /** Magnification shown on zoom blocks. */
+  zoomScale: number;
+  hoverZoomId: string | null;
+  /** Caption cues (raw seconds), or empty before transcription. */
+  cues: readonly TimelineCue[];
+  /** Speed sections (raw seconds). */
+  speeds: readonly TimelineSpeed[];
+  /** Whether the take could have zooms (pointer data recorded). */
+  hasPointer: boolean;
+}
+
+export interface TimelineZoom {
+  id: string;
+  start: number;
+  end: number;
+  enabled: boolean;
+}
+
+export interface TimelineCue {
+  id: string;
+  start: number;
+  end: number;
+  text: string;
+}
+
+export interface TimelineSpeed {
+  id: string;
+  start: number;
+  end: number;
+  speed: number;
 }
 
 export type { EdgeSide };
@@ -204,13 +281,20 @@ export function drawTimelineStatic(ctx: CanvasRenderingContext2D, scene: Timelin
     ctx.fillStyle = TROUGH_FILL;
     roundRect(ctx, 0, lane.top, width, lane.height, TROUGH_RADIUS);
     ctx.fill();
+    const wash = ctx.createLinearGradient(0, 0, Math.min(width, 420), 0);
+    wash.addColorStop(0, `rgba(${LANE_RGB[lane.id]}, 0.07)`);
+    wash.addColorStop(1, `rgba(${LANE_RGB[lane.id]}, 0)`);
+    ctx.fillStyle = wash;
+    ctx.fill();
     ctx.strokeStyle = TROUGH_STROKE;
     ctx.lineWidth = 1;
     roundRect(ctx, 0.5, lane.top + 0.5, width - 1, lane.height - 1, TROUGH_RADIUS);
     ctx.stroke();
   }
 
-  const [cutsLane, takeLane, audioLane] = (LANES as [LaneBox, LaneBox, LaneBox]).map(inset) as [
+  const [cutsLane, takeLane, audioLane, zoomLane, captionsLane] = LANES.map(inset) as [
+    LaneBox,
+    LaneBox,
     LaneBox,
     LaneBox,
     LaneBox,
@@ -225,13 +309,18 @@ export function drawTimelineStatic(ctx: CanvasRenderingContext2D, scene: Timelin
     if (!visible(span.start, span.end)) return;
     const box = clipBox(toX(span.start), toX(span.end), width);
     if (!box) return;
-    const fill = ctx.createLinearGradient(0, takeLane.top, 0, takeLane.top + takeLane.height);
-    fill.addColorStop(0, TIMELINE_COLORS.takeTop);
-    fill.addColorStop(1, TIMELINE_COLORS.takeBottom);
+    // Blue into indigo along the clip, so long clips read as one sweep of colour.
+    const fill = ctx.createLinearGradient(box.x, takeLane.top, box.x + Math.max(box.w, 120), takeLane.top + takeLane.height);
+    fill.addColorStop(0, "rgb(84, 118, 255)");
+    fill.addColorStop(0.6, "rgb(79, 96, 250)");
+    fill.addColorStop(1, "rgb(110, 84, 240)");
     clip(ctx, box.x, takeLane.top, box.w, takeLane.height, fill, TIMELINE_COLORS.takeStroke);
+    sheen(ctx, box, takeLane);
     const textX = drawThumb(ctx, scene, scale, box, takeLane);
     clipTitle(ctx, box, textX, takeLane, `Clip ${index + 1}`, `${(span.end - span.start).toFixed(1)}s`, scene);
   });
+
+  drawSpeeds(ctx, scene, toX, takeLane, visible);
 
   // Audio lane.
   for (const cut of removed) {
@@ -252,7 +341,7 @@ export function drawTimelineStatic(ctx: CanvasRenderingContext2D, scene: Timelin
     if (!box) continue;
     const hovered = cut.id === scene.hoverCutId;
     if (cut.active) {
-      glassBlock(ctx, box, cutsLane, CUT_RGB[cut.reason], hovered);
+      vividBlock(ctx, box, cutsLane, CUT_GRADIENT[cut.reason], hovered);
     } else {
       ctx.save();
       ctx.setLineDash([3, 3]);
@@ -262,10 +351,11 @@ export function drawTimelineStatic(ctx: CanvasRenderingContext2D, scene: Timelin
       ctx.stroke();
       ctx.restore();
     }
-    centredLabel(
+    iconLabel(
       ctx,
-      { ...box, labelX: cut.active ? box.labelX + 4 : box.labelX },
+      box,
       cutsLane,
+      CUT_ICON[cut.reason],
       [`${CUT_LABEL[cut.reason]} ${(cut.end - cut.start).toFixed(1)}s`, CUT_LABEL[cut.reason]],
       cut.active ? CUT_TEXT[cut.reason] : "rgba(255, 255, 255, 0.5)",
       scene.sansFont,
@@ -278,6 +368,8 @@ export function drawTimelineStatic(ctx: CanvasRenderingContext2D, scene: Timelin
     }
   }
 
+  drawZooms(ctx, scene, toX, zoomLane, visible);
+  drawCues(ctx, scene, toX, captionsLane, visible);
   drawEndMarker(ctx, scene, toX, height);
   drawEdgeAffordance(ctx, scene, toX, cutsLane, height);
 }
@@ -632,32 +724,207 @@ function clip(
   }
 }
 
-/**
- * An active cut: dark glass tinted with the reason's hue, a hairline of the
- * hue around it and a bright accent bar on its leading edge.
- */
-function glassBlock(ctx: CanvasRenderingContext2D, box: ClipBox, lane: LaneBox, rgb: string, hovered: boolean) {
+/** An active cut: a vivid two-hue gradient with a soft top sheen. */
+function vividBlock(
+  ctx: CanvasRenderingContext2D,
+  box: ClipBox,
+  lane: LaneBox,
+  [from, to]: [string, string],
+  hovered: boolean,
+) {
   const radius = Math.min(CLIP_RADIUS, box.w / 2);
-  const fill = ctx.createLinearGradient(0, lane.top, 0, lane.top + lane.height);
-  fill.addColorStop(0, `rgba(${rgb}, ${hovered ? 0.34 : 0.24})`);
-  fill.addColorStop(1, `rgba(${rgb}, ${hovered ? 0.2 : 0.11})`);
+  const fill = ctx.createLinearGradient(box.x, 0, box.x + Math.max(box.w, 60), 0);
+  fill.addColorStop(0, `rgb(${from})`);
+  fill.addColorStop(1, `rgb(${to})`);
   ctx.fillStyle = fill;
   roundRect(ctx, box.x, lane.top, box.w, lane.height, radius);
   ctx.fill();
-  ctx.strokeStyle = `rgba(${rgb}, ${hovered ? 0.95 : 0.5})`;
-  ctx.lineWidth = 1;
-  roundRect(ctx, box.x + 0.5, lane.top + 0.5, box.w - 1, lane.height - 1, radius);
-  ctx.stroke();
-  if (box.w > 8) {
+  sheen(ctx, box, lane);
+  if (hovered) {
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.95)";
+    ctx.lineWidth = 1.5;
+    roundRect(ctx, box.x + 0.75, lane.top + 0.75, box.w - 1.5, lane.height - 1.5, radius);
+    ctx.stroke();
+  }
+}
+
+/** A glossy highlight over the top half of a block. */
+function sheen(ctx: CanvasRenderingContext2D, box: ClipBox, lane: LaneBox) {
+  if (box.w < 4) return;
+  ctx.save();
+  roundRect(ctx, box.x, lane.top, box.w, lane.height, Math.min(CLIP_RADIUS, box.w / 2));
+  ctx.clip();
+  const gloss = ctx.createLinearGradient(0, lane.top, 0, lane.top + lane.height);
+  gloss.addColorStop(0, "rgba(255, 255, 255, 0.22)");
+  gloss.addColorStop(0.45, "rgba(255, 255, 255, 0.04)");
+  gloss.addColorStop(1, "rgba(0, 0, 0, 0.08)");
+  ctx.fillStyle = gloss;
+  ctx.fillRect(box.x, lane.top, box.w, lane.height);
+  ctx.restore();
+}
+
+/** Speed sections: a lime band along the bottom of the Take lane with an "N×" chip. */
+function drawSpeeds(
+  ctx: CanvasRenderingContext2D,
+  scene: TimelineScene,
+  toX: (t: number) => number,
+  lane: LaneBox,
+  visible: (a: number, b: number) => boolean,
+) {
+  for (const section of scene.speeds) {
+    if (!visible(section.start, section.end)) continue;
+    const box = clipBox(toX(section.start), toX(section.end), scene.width, 2);
+    if (!box) continue;
+    const y = lane.top + lane.height - 7;
+    ctx.fillStyle = `rgb(${LIME})`;
+    roundRect(ctx, box.x + 2, y, Math.max(2, box.w - 4), 4, 2);
+    ctx.fill();
+    const text = `${section.speed}×`;
+    ctx.font = `700 10px ${scene.numFont}`;
+    const w = ctx.measureText(text).width + 22;
+    if (box.x + box.w - box.labelX < w + 8) continue;
+    const x = box.x + box.w - w - 4;
+    ctx.fillStyle = `rgb(${LIME})`;
+    roundRect(ctx, x, lane.top + 4, w, 16, 8);
+    ctx.fill();
+    drawIcon(ctx, "gauge", x + 4, lane.top + 6, 12, "rgb(26, 46, 5)");
+    ctx.fillStyle = "rgb(26, 46, 5)";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, x + 18, lane.top + 12.5);
+  }
+}
+
+/** Zoom lane: sky blocks with the magnification; removed zooms as dashed outlines. */
+function drawZooms(
+  ctx: CanvasRenderingContext2D,
+  scene: TimelineScene,
+  toX: (t: number) => number,
+  lane: LaneBox,
+  visible: (a: number, b: number) => boolean,
+) {
+  if (scene.zooms.length === 0) {
+    emptyHint(
+      ctx,
+      lane,
+      scene.hasPointer ? "No clicks to zoom on in this take" : "Zooms appear for tab recordings made with the extension",
+      scene.sansFont,
+    );
+    return;
+  }
+  for (const zoom of scene.zooms) {
+    if (!visible(zoom.start, zoom.end)) continue;
+    const box = clipBox(toX(zoom.start), toX(zoom.end), scene.width, 3);
+    if (!box) continue;
+    const hovered = zoom.id === scene.hoverZoomId;
+    if (zoom.enabled) {
+      vividBlock(ctx, box, lane, [ZOOM, SKY], hovered);
+    } else {
+      ctx.save();
+      ctx.setLineDash([3, 3]);
+      ctx.strokeStyle = hovered ? "rgba(255, 255, 255, 0.75)" : `rgba(${ZOOM}, 0.45)`;
+      ctx.lineWidth = 1;
+      roundRect(ctx, box.x + 0.5, lane.top + 0.5, box.w - 1, lane.height - 1, CLIP_RADIUS);
+      ctx.stroke();
+      ctx.restore();
+    }
+    const scale = `${scene.zoomScale.toFixed(1)}×`;
+    iconLabel(
+      ctx,
+      box,
+      lane,
+      "zoom",
+      [`Zoom ${scale}`, scale],
+      zoom.enabled ? "rgb(4, 36, 56)" : `rgba(${ZOOM}, 0.75)`,
+      scene.sansFont,
+    );
+  }
+}
+
+/** Captions lane: one glass chip per cue with its text. */
+function drawCues(
+  ctx: CanvasRenderingContext2D,
+  scene: TimelineScene,
+  toX: (t: number) => number,
+  lane: LaneBox,
+  visible: (a: number, b: number) => boolean,
+) {
+  if (scene.cues.length === 0) {
+    emptyHint(ctx, lane, "Captions appear here once the take is transcribed", scene.sansFont);
+    return;
+  }
+  for (const cue of scene.cues) {
+    if (!visible(cue.start, cue.end)) continue;
+    const box = clipBox(toX(cue.start), toX(cue.end), scene.width, 2);
+    if (!box) continue;
+    const radius = Math.min(6, box.w / 2);
+    const fill = ctx.createLinearGradient(0, lane.top, 0, lane.top + lane.height);
+    fill.addColorStop(0, "rgba(255, 255, 255, 0.16)");
+    fill.addColorStop(1, "rgba(255, 255, 255, 0.08)");
+    ctx.fillStyle = fill;
+    roundRect(ctx, box.x, lane.top, box.w, lane.height, radius);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+    ctx.lineWidth = 1;
+    roundRect(ctx, box.x + 0.5, lane.top + 0.5, box.w - 1, lane.height - 1, radius);
+    ctx.stroke();
+    const room = box.x + box.w - box.labelX - 12;
+    if (room < 28) continue;
     ctx.save();
     roundRect(ctx, box.x, lane.top, box.w, lane.height, radius);
     ctx.clip();
-    ctx.fillStyle = `rgb(${rgb})`;
-    ctx.fillRect(box.x, lane.top, 3, lane.height);
-    ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
-    ctx.fillRect(box.x + 3, lane.top + 0.5, box.w - 3, 1);
+    ctx.font = `600 10.5px ${scene.sansFont}`;
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+    ctx.fillText(ellipsize(ctx, cue.text, room), box.labelX + 6, lane.top + lane.height / 2 + 0.5);
     ctx.restore();
   }
+}
+
+function ellipsize(ctx: CanvasRenderingContext2D, text: string, room: number): string {
+  if (ctx.measureText(text).width <= room) return text;
+  let lo = 0;
+  let hi = text.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (ctx.measureText(`${text.slice(0, mid)}…`).width <= room) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo > 0 ? `${text.slice(0, lo).trimEnd()}…` : "";
+}
+
+function emptyHint(ctx: CanvasRenderingContext2D, lane: LaneBox, text: string, font: string) {
+  ctx.font = `500 10.5px ${font}`;
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "rgba(255, 255, 255, 0.32)";
+  ctx.fillText(text, 12, lane.top + lane.height / 2 + 0.5);
+}
+
+/** Icon then label, centred in the visible part of a block; the icon alone when narrow. */
+function iconLabel(
+  ctx: CanvasRenderingContext2D,
+  box: ClipBox,
+  lane: LaneBox,
+  icon: TimelineIcon,
+  candidates: string[],
+  color: string,
+  font: string,
+) {
+  const room = box.x + box.w - box.labelX;
+  const iconSize = 12;
+  const mid = lane.top + lane.height / 2;
+  ctx.font = `700 11px ${font}`;
+  ctx.textBaseline = "middle";
+  for (const text of candidates) {
+    const total = iconSize + 5 + ctx.measureText(text).width;
+    if (total + 14 <= room) {
+      const x = box.labelX + (room - total) / 2;
+      drawIcon(ctx, icon, x, mid - iconSize / 2, iconSize, color);
+      ctx.fillStyle = color;
+      ctx.fillText(text, x + iconSize + 5, mid + 0.5);
+      return;
+    }
+  }
+  if (room >= iconSize + 8) drawIcon(ctx, icon, box.labelX + (room - iconSize) / 2, mid - iconSize / 2, iconSize, color);
 }
 
 function ghost(
@@ -749,7 +1016,7 @@ export function hitEdge(
   const scale = pxPerSec(view, width);
   if (scale <= 0) return null;
   const lane = LANES.find((box) => y >= box.top && y <= box.top + box.height);
-  if (!lane) return null;
+  if (!lane || lane.id === "zoom" || lane.id === "captions") return null;
   let best: { cut: CutSpan; side: EdgeSide; distance: number } | null = null;
   for (const cut of cuts) {
     if (lane.id !== "cuts" && !cut.active) continue;
@@ -762,17 +1029,32 @@ export function hitEdge(
   return best ? { cut: best.cut, side: best.side } : null;
 }
 
-/** Maps a pointer position to a cut clip in the Cuts lane, or a scrub time. */
-export function hitTest(x: number, y: number, width: number, view: View, cuts: readonly CutSpan[]): TimelineHit {
+/** Maps a pointer position to a cut (Cuts lane), a zoom (Zoom lane), or a scrub time. */
+export function hitTest(
+  x: number,
+  y: number,
+  width: number,
+  view: View,
+  cuts: readonly CutSpan[],
+  zooms: readonly TimelineZoom[] = [],
+): TimelineHit {
   const scale = pxPerSec(view, width);
   const time = scale > 0 ? Math.max(view.start, Math.min(view.end, view.start + x / scale)) : view.start;
-  const lane = LANES[0]!;
-  if (y >= lane.top && y <= lane.top + lane.height && scale > 0) {
+  const lane = LANES.find((box) => y >= box.top && y <= box.top + box.height);
+  if (lane && scale > 0) {
     const slop = 3 / scale;
-    const cut = cuts.find((c) => time >= c.start - slop && time <= c.end + slop);
-    if (cut) return { kind: "cut", cut };
+    if (lane.id === "cuts") {
+      const cut = cuts.find((c) => time >= c.start - slop && time <= c.end + slop);
+      if (cut) return { kind: "cut", cut };
+    } else if (lane.id === "zoom") {
+      const zoom = zooms.find((z) => time >= z.start - slop && time <= z.end + slop);
+      if (zoom) return { kind: "zoom", zoom };
+    }
   }
   return { kind: "scrub", time };
 }
 
-export type TimelineHit = { kind: "cut"; cut: CutSpan } | { kind: "scrub"; time: number };
+export type TimelineHit =
+  | { kind: "cut"; cut: CutSpan }
+  | { kind: "zoom"; zoom: TimelineZoom }
+  | { kind: "scrub"; time: number };

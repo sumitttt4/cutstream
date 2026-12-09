@@ -644,7 +644,7 @@ function useWallpaperPreview(background: BackgroundChoice): string | null {
       : background.kind === "generated"
         ? `generated:${background.seed}`
         : background.kind === "image"
-          ? `image:${background.image}:${background.finish}`
+          ? `image:${background.image}:${background.finish}:${background.seed ?? ""}`
           : null;
   useEffect(() => {
     if ((background.kind !== "shader" && background.kind !== "generated" && background.kind !== "image") || !shaderKey)
@@ -654,7 +654,7 @@ function useWallpaperPreview(background: BackgroundChoice): string | null {
       background.kind === "shader"
         ? shaderSceneDataUrl(background.shader, background.seed, 640, 360)
         : background.kind === "image"
-          ? libraryImageUrl(background.image, background.finish)
+          ? libraryImageUrl(background.image, background.finish, background.seed)
           : generatedArtDataUrl(background.seed, 640, 360);
     void render.then(
       (url) => {

@@ -15,7 +15,8 @@ import { SCENES, type SceneKind } from "@/lib/backgrounds/scenes";
 import { generatedArtDataUrl, shaderSceneDataUrl } from "@/lib/backgrounds/shader-render";
 import { SHADER_SCENES, type ShaderSceneKind } from "@/lib/backgrounds/shader-scenes";
 import { NO_BACKGROUND } from "@/lib/backgrounds/types";
-import { ditherUpload, sceneDataUrl } from "@/lib/backgrounds/wallpaper-canvas";
+import { ditherLook } from "@/lib/backgrounds/dither-styles";
+import { ditherUpload, libraryThumbUrl, sceneDataUrl } from "@/lib/backgrounds/wallpaper-canvas";
 import { DEFAULT_FRAME, FRAME_LIMITS } from "@/lib/export/frame-layout";
 import { customBackgroundAllowed, tiltAllowed } from "@/lib/licence/plan";
 import { useFrameStore } from "@/store/use-frame-store";
@@ -276,6 +277,9 @@ function ImageLibrary() {
   const [expanded, setExpanded] = useState(false);
   const showAll = expanded || selectedIndex >= LIBRARY_PREVIEW_COUNT;
   const visible = showAll ? LIBRARY_IMAGES : LIBRARY_IMAGES.slice(0, LIBRARY_PREVIEW_COUNT);
+  const seed = background.kind === "image" ? background.seed : undefined;
+  const ditheredThumbs = useDitheredThumbs(finish === "dither" ? visible.map((image) => image.id) : [], selected, seed);
+  const look = selected && finish === "dither" ? ditherLook(selected, seed).style.label : null;
 
   const pickFinish = (next: ImageFinish) => {
     setFinishPref(next);
@@ -287,6 +291,7 @@ function ImageLibrary() {
       <div className="flex h-7 items-center justify-between">
         <span id="image-label" className="text-[13px] text-muted-foreground">
           Images
+          {look ? <span className="ml-1.5 text-[11px] text-ink">{look}</span> : null}
         </span>
         <div className="flex rounded-full bg-white/[0.055] p-0.5" role="radiogroup" aria-label="Image finish">
           {(["dither", "photo"] as const).map((value) => (
@@ -313,13 +318,17 @@ function ImageLibrary() {
             checked={selected === image.id}
             onSelect={() => setBackground({ kind: "image", image: image.id, finish })}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element -- small static thumbnail */}
+            {/* eslint-disable-next-line @next/next/no-img-element -- small static or dithered thumbnail */}
             <img
-              src={libraryThumbSrc(image.id)}
+              src={
+                finish === "dither"
+                  ? (ditheredThumbs[image.id] ?? libraryThumbSrc(image.id))
+                  : libraryThumbSrc(image.id)
+              }
               alt=""
               loading="lazy"
               decoding="async"
-              className="h-full w-full object-cover"
+              className={`h-full w-full object-cover ${finish === "dither" && ditheredThumbs[image.id] ? "[image-rendering:pixelated]" : ""}`}
             />
           </Swatch>
         ))}
@@ -337,6 +346,33 @@ function ImageLibrary() {
       ) : null}
     </>
   );
+}
+
+/**
+ * Dithered swatches, each in its image's own look (the selected one follows
+ * its shuffle seed). Made one by one after mount and cached by the painter.
+ */
+function useDitheredThumbs(ids: readonly string[], selected: string | null, seed: number | undefined) {
+  const [thumbs, setThumbs] = useState<Record<string, string>>({});
+  const key = ids.join(",");
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      for (const id of key ? key.split(",") : []) {
+        try {
+          const url = await libraryThumbUrl(id, id === selected ? seed : undefined);
+          if (cancelled) return;
+          setThumbs((current) => (current[id] === url ? current : { ...current, [id]: url }));
+        } catch {
+          // Keep the photo thumbnail.
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [key, selected, seed]);
+  return thumbs;
 }
 
 /** On/off row for a framing option, with a Pro tag when it's locked. */

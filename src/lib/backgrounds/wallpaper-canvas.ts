@@ -5,7 +5,8 @@
  */
 
 import { ditherColors } from "@/lib/backgrounds/dither";
-import { libraryImage, libraryImageSrc } from "@/lib/backgrounds/image-library";
+import { ditherLook, ditherSize, lookKey, renderDitherLook } from "@/lib/backgrounds/dither-styles";
+import { libraryImage, libraryImageSrc, libraryThumbSrc } from "@/lib/backgrounds/image-library";
 import { renderScene } from "@/lib/backgrounds/scenes";
 import { renderGeneratedArt, renderShaderScene } from "@/lib/backgrounds/shader-render";
 import type { BackgroundChoice } from "@/lib/backgrounds/types";
@@ -80,7 +81,7 @@ export async function paintWallpaper(
     if (!libraryImage(choice.image)) return null;
     ctx.imageSmoothingEnabled = choice.finish === "photo";
     ctx.imageSmoothingQuality = "high";
-    const image = await loadBitmap(await libraryImageUrl(choice.image, choice.finish));
+    const image = await loadBitmap(await libraryImageUrl(choice.image, choice.finish, choice.seed));
     try {
       drawCover(ctx, image, width, height);
     } finally {
@@ -102,21 +103,46 @@ const ditheredLibrary = new Map<string, Promise<string>>();
 
 /**
  * A library image's URL: the bundled JPEG for a photo, or a PNG data URL of
- * it dithered like an upload (made once per image and cached).
+ * it in its dither look (from the id, or the shuffle seed), made once and cached.
  */
-export function libraryImageUrl(id: string, finish: "dither" | "photo"): Promise<string> {
+export function libraryImageUrl(id: string, finish: "dither" | "photo", seed?: number): Promise<string> {
   const src = libraryImageSrc(id);
   if (finish === "photo") return Promise.resolve(src);
-  let pending = ditheredLibrary.get(id);
+  return ditheredUrl(src, id, seed, (maxSide) => maxSide);
+}
+
+/** A swatch-sized dithered thumbnail in the same look as the full image. */
+export function libraryThumbUrl(id: string, seed?: number): Promise<string> {
+  return ditheredUrl(libraryThumbSrc(id), id, seed, (maxSide) => Math.max(64, Math.round(maxSide / 4)));
+}
+
+function ditheredUrl(src: string, id: string, seed: number | undefined, side: (maxSide: number) => number) {
+  const look = ditherLook(id, seed);
+  const key = `${src}|${lookKey(look)}`;
+  let pending = ditheredLibrary.get(key);
   if (!pending) {
-    pending = fetch(src)
-      .then((response) => {
-        if (!response.ok) throw new Error(`Could not load ${src}`);
-        return response.blob();
-      })
-      .then(ditherUpload);
-    pending.catch(() => ditheredLibrary.delete(id));
-    ditheredLibrary.set(id, pending);
+    pending = (async () => {
+      const response = await fetch(src);
+      if (!response.ok) throw new Error(`Could not load ${src}`);
+      const bitmap = await createImageBitmap(await response.blob());
+      try {
+        const size = ditherSize(bitmap.width, bitmap.height, side(look.style.maxSide));
+        const canvas = document.createElement("canvas");
+        canvas.width = size.width;
+        canvas.height = size.height;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        if (!ctx) throw new Error("Could not read the image.");
+        ctx.drawImage(bitmap, 0, 0, size.width, size.height);
+        const source = ctx.getImageData(0, 0, size.width, size.height);
+        const pixels = renderDitherLook(source.data, size.width, size.height, look);
+        ctx.putImageData(new ImageData(pixels, size.width, size.height), 0, 0);
+        return canvas.toDataURL("image/png");
+      } finally {
+        bitmap.close();
+      }
+    })();
+    pending.catch(() => ditheredLibrary.delete(key));
+    ditheredLibrary.set(key, pending);
   }
   return pending;
 }

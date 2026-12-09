@@ -9,7 +9,9 @@
     "start": "next start",
     "lint": "eslint",
     "check": "tsc --noEmit && eslint",
-    "test": "vitest run"
+    "test": "vitest run",
+    "e2e": "next build && playwright test",
+    "e2e:run": "playwright test"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -30,6 +32,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^24.19.4",
     "@types/react": "^19",

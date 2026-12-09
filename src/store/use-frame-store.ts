@@ -93,9 +93,13 @@ export const useFrameStore = create<FrameState>()(
         else if (current.kind === "scene" || current.kind === "shader")
           set({ background: { ...current, seed: randomSeed() } });
         else if (current.kind === "image") {
-          const others = LIBRARY_IMAGES.filter((image) => image.id !== current.image);
-          const next = others[Math.floor(Math.random() * others.length)];
-          if (next) set({ background: { ...current, image: next.id } });
+          // Dithered: a new random look for the same image. Photo: another image.
+          if (current.finish === "dither") set({ background: { ...current, seed: randomSeed() } });
+          else {
+            const others = LIBRARY_IMAGES.filter((image) => image.id !== current.image);
+            const next = others[Math.floor(Math.random() * others.length)];
+            if (next) set({ background: { ...current, image: next.id } });
+          }
         }
       },
       setUpload: (dataUrl, name) => {

@@ -24,6 +24,7 @@ Open [http://localhost:3000](http://localhost:3000) for the landing page and [/s
 npm run check
 npm test
 npm run build
+npm run e2e   # builds, then runs the Playwright end-to-end suite in e2e/
 ```
 
 ## Plans: Free + Lifetime Pro

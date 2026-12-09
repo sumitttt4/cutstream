@@ -2,6 +2,7 @@
 
 import {
   AudioLines,
+  Captions,
   Film,
   LocateFixed,
   Maximize2,
@@ -47,11 +48,15 @@ import {
   drawMinimap,
   drawTimelineOverlay,
   drawTimelineStatic,
+  LANE_RGB,
   hitEdge,
   hitTest,
   type EdgeTarget,
   type TimelineLane,
+  type TimelineZoom,
 } from "@/lib/timeline/waveform-renderer";
+import { useCameraPlan } from "@/components/use-camera-plan";
+import { useCaptions } from "@/components/use-captions";
 import type { CutReason } from "@/lib/types";
 import { useStudioStore } from "@/store/use-studio-store";
 import { Tip } from "@/components/tip";
@@ -74,6 +79,8 @@ const LANE_META: Record<
   cuts: { label: "Cuts", tint: "text-amber", icon: Scissors },
   take: { label: "Take", tint: "text-primary", icon: Film },
   audio: { label: "Audio", tint: "text-teal", icon: AudioLines },
+  zoom: { label: "Zoom", tint: "text-[#38BDF8]", icon: ZoomIn },
+  captions: { label: "Captions", tint: "text-ink", icon: Captions },
 };
 
 const BUTTON_ZOOM = 1.6;
@@ -122,6 +129,22 @@ export function TimelinePanel({
   const selectedEdge = useStudioStore((state) => state.selectedEdge);
   const setSelectedEdge = useStudioStore((state) => state.setSelectedEdge);
   const busy = useStudioStore((state) => state.exportState.status === "running");
+  const zoomSettings = useStudioStore((state) => state.zoom);
+  const setZoom = useStudioStore((state) => state.setZoom);
+  const speeds = useStudioStore((state) => state.frameEdits.speeds);
+  const { plan } = useCameraPlan();
+  const { cues } = useCaptions();
+  const zooms = useMemo<TimelineZoom[]>(() => {
+    if (!plan) return [];
+    const disabled = new Set(zoomSettings.disabledIds);
+    return plan.segments.map((segment) => ({
+      id: segment.id,
+      start: segment.start,
+      end: segment.end,
+      enabled: zoomSettings.enabled && !disabled.has(segment.id),
+    }));
+  }, [plan, zoomSettings.enabled, zoomSettings.disabledIds]);
+  const hasPointer = Boolean(review?.manifest.pointer);
 
   const wrapRef = useRef<HTMLDivElement>(null);
   const staticRef = useRef<HTMLCanvasElement>(null);
@@ -173,6 +196,11 @@ export function TimelinePanel({
     review,
     hoverCutId: null as string | null,
     activeEdge: null as EdgeTarget | null,
+    zooms,
+    zoomScale: zoomSettings.scale,
+    cues,
+    speeds,
+    hasPointer,
   });
 
   useEffect(() => {
@@ -185,6 +213,11 @@ export function TimelinePanel({
       review,
       hoverCutId: hoverCut?.id ?? null,
       activeEdge,
+      zooms,
+      zoomScale: zoomSettings.scale,
+      cues,
+      speeds,
+      hasPointer,
     };
   });
 
@@ -266,6 +299,12 @@ export function TimelinePanel({
             numFont: scene.fonts.num,
             filmstrip: filmstripRef.current,
             activeEdge: scene.activeEdge,
+            zooms: scene.zooms,
+            zoomScale: scene.zoomScale,
+            hoverZoomId: scene.hoverCutId?.startsWith("zoom:") ? scene.hoverCutId.slice(5) : null,
+            cues: scene.cues,
+            speeds: scene.speeds,
+            hasPointer: scene.hasPointer,
           });
         }
       }
@@ -387,7 +426,7 @@ export function TimelinePanel({
     staticDirtyRef.current = true;
     minimapDirtyRef.current = true;
     schedule();
-  }, [cutList, width, fonts, pyramid, rawSec, schedule]);
+  }, [cutList, width, fonts, pyramid, rawSec, zooms, cues, speeds, zoomSettings.scale, schedule]);
 
   useEffect(() => {
     staticDirtyRef.current = true;
@@ -606,6 +645,20 @@ export function TimelinePanel({
    * and other cut edges within SNAP_PX (Shift disables snapping), and writes
    * the trim live. The checkpoint was taken on pointer-down.
    */
+  const toggleZoom = (id: string) => {
+    if (!zoomSettings.enabled) {
+      // Auto-zoom was off: turn it back on with only this zoom.
+      setZoom({ enabled: true, disabledIds: zooms.map((zoom) => zoom.id).filter((other) => other !== id) });
+      return;
+    }
+    const removed = zoomSettings.disabledIds.includes(id);
+    setZoom({
+      disabledIds: removed
+        ? zoomSettings.disabledIds.filter((other) => other !== id)
+        : [...zoomSettings.disabledIds, id],
+    });
+  };
+
   const dragTrim = (x: number, w: number, noSnap: boolean) => {
     const drag = trimRef.current;
     const state = useStudioStore.getState();
@@ -754,8 +807,11 @@ export function TimelinePanel({
                 style={{ top: lane.top, height: lane.height }}
                 title={meta.label}
               >
-                <span className={meta.tint}>
-                  <Icon size={14} aria-hidden />
+                <span
+                  className={`grid h-6 w-6 place-items-center rounded-[7px] ${meta.tint}`}
+                  style={{ background: `rgba(${LANE_RGB[lane.id]}, 0.14)` }}
+                >
+                  <Icon size={13} aria-hidden />
                 </span>
                 {lane.height >= 44 ? <span>{meta.label}</span> : null}
               </li>
@@ -778,7 +834,7 @@ export function TimelinePanel({
                       : "cursor-crosshair"
               }`}
               role="img"
-              aria-label="Timeline. Click a clip in the Cuts lane to restore or re-cut; drag a cut's edge to trim it; drag elsewhere to scrub; Ctrl or Cmd plus scroll to zoom."
+              aria-label="Timeline. Click a clip in the Cuts lane to restore or re-cut, or a zoom in the Zoom lane to remove or restore it; drag a cut's edge to trim it; drag elsewhere to scrub; Ctrl or Cmd plus scroll to zoom."
               onPointerDown={(event) => {
                 const { x, y, w } = local(event);
                 pointers.current.set(event.pointerId, { x, y });
@@ -796,10 +852,14 @@ export function TimelinePanel({
                   setEdge({ id: grab.cut.id, side: grab.side, dragging: true });
                   return;
                 }
-                const hit = hitTest(x, y, w, viewRef.current, cutList.cuts);
+                const hit = hitTest(x, y, w, viewRef.current, cutList.cuts, zooms);
                 setSelectedEdge(null);
                 if (hit.kind === "cut") {
                   toggleCut(hit.cut.id);
+                  return;
+                }
+                if (hit.kind === "zoom") {
+                  toggleZoom(hit.zoom.id);
                   return;
                 }
                 scrubbing.current = true;
@@ -811,8 +871,8 @@ export function TimelinePanel({
                 const rect = event.currentTarget.getBoundingClientRect();
                 const x = event.clientX - rect.left;
                 const y = event.clientY - rect.top;
-                const hit = hitTest(x, y, rect.width, viewRef.current, cutList.cuts);
-                if (hit.kind === "cut") return;
+                const hit = hitTest(x, y, rect.width, viewRef.current, cutList.cuts, zooms);
+                if (hit.kind !== "scrub") return;
                 const t = hit.time;
                 const span =
                   cutList.cuts.find((cut) => cut.active && t >= cut.start && t <= cut.end) ??
@@ -861,8 +921,17 @@ export function TimelinePanel({
                     return;
                   }
                 }
-                const hit = hitTest(x, y, w, view, cutList.cuts);
-                if (hit.kind === "cut") {
+                const hit = hitTest(x, y, w, view, cutList.cuts, zooms);
+                if (hit.kind === "zoom") {
+                  const zoom = hit.zoom;
+                  const id = `zoom:${zoom.id}`;
+                  const label = `Zoom ${zoomSettings.scale.toFixed(1)}×, ${formatElapsed(zoom.start * 1000)} to ${formatElapsed(
+                    zoom.end * 1000,
+                  )}, ${zoom.enabled ? "click to remove" : "removed, click to restore"}`;
+                  setHoverCut((current) =>
+                    current?.id === id && Math.abs(current.x - x) < 1 ? current : { id, x, label },
+                  );
+                } else if (hit.kind === "cut") {
                   const cut = hit.cut;
                   const label = `${REASON[cut.reason]}, ${formatElapsed(cut.start * 1000)} to ${formatElapsed(cut.end * 1000)}, ${
                     cut.active ? "click to restore" : "restored, click to cut"
@@ -911,6 +980,7 @@ export function TimelinePanel({
             />
             {hoverCut ? (
               <p
+                data-timeline-tip
                 className="pointer-events-none absolute bottom-1.5 z-10 whitespace-nowrap rounded-[8px] border border-control-line bg-raised px-2 py-1 font-num text-[11px] tabular-nums text-ink shadow-[0_8px_24px_rgba(0,0,0,0.5)]"
                 style={{
                   left: Math.max(0, Math.min(hoverCut.x, width - 8)),

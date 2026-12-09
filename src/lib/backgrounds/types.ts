@@ -10,8 +10,11 @@ export type BackgroundChoice =
   | { kind: "shader"; shader: ShaderSceneKind; seed: number }
   /** Generated art: a random shader, palette and finish from the seed. */
   | { kind: "generated"; seed: number }
-  /** A bundled library image (see image-library.ts), dithered or as a photo. */
-  | { kind: "image"; image: string; finish: ImageFinish }
+  /**
+   * A bundled library image (see image-library.ts), dithered or as a photo.
+   * The dither look comes from the image id, or from `seed` once shuffled.
+   */
+  | { kind: "image"; image: string; finish: ImageFinish; seed?: number }
   /** A user image, already dithered and downscaled, as a PNG data URL. */
   | { kind: "upload"; dataUrl: string; name: string };
 
