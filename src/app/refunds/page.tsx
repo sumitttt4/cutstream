@@ -16,7 +16,7 @@ export default function RefundsPage() {
     >
       <LegalSection title="How to ask">
         <p>
-          Email {CONTACT_EMAIL} from the address you bought with, or request it from your Polar receipt. Refunds go back
+          Email {CONTACT_EMAIL} from the address you bought with, or request it from your Dodo Payments receipt. Refunds go back
           to the original payment method, usually within 5 to 10 business days depending on your bank.
         </p>
       </LegalSection>

@@ -1,4 +1,4 @@
-import { activateLicence } from "@/lib/server/licence/polar-licence";
+import { activateLicence } from "@/lib/server/licence/dodo-licence";
 import { readLicenceRequest } from "@/lib/server/licence/route-helpers";
 
 /** Activates a Pro licence key for this browser. */

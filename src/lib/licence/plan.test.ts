@@ -7,6 +7,7 @@ import {
   customBackgroundAllowed,
   exportMaxHeight,
   hasFeature,
+  keyFromReturnUrl,
   looksLikeKey,
   needsRecheck,
   normalizeKey,
@@ -73,5 +74,17 @@ describe("keys", () => {
     expect(looksLikeKey("CUTSTREAM-ABCD-1234-EFGH-5678")).toBe(true);
     expect(looksLikeKey("short")).toBe(false);
     expect(looksLikeKey("has a space in the middle of it")).toBe(false);
+  });
+
+  it("reads the key from a Dodo checkout redirect", () => {
+    expect(keyFromReturnUrl("?payment_id=pay_1&status=succeeded&license_key=PRO-AAAA-BBBB-CCCC-DDDD")).toBe(
+      "PRO-AAAA-BBBB-CCCC-DDDD",
+    );
+    expect(keyFromReturnUrl("?license_key=PRO-AAAA-BBBB-CCCC-DDDD,PRO-EEEE-FFFF-GGGG-HHHH")).toBe(
+      "PRO-AAAA-BBBB-CCCC-DDDD",
+    );
+    expect(keyFromReturnUrl("?status=failed&license_key=PRO-AAAA-BBBB-CCCC-DDDD")).toBeNull();
+    expect(keyFromReturnUrl("?payment_id=pay_1&status=succeeded")).toBeNull();
+    expect(keyFromReturnUrl("")).toBeNull();
   });
 });

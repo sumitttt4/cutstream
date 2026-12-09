@@ -1,4 +1,4 @@
-import { deactivateLicence } from "@/lib/server/licence/polar-licence";
+import { deactivateLicence } from "@/lib/server/licence/dodo-licence";
 import { readLicenceRequest } from "@/lib/server/licence/route-helpers";
 
 /** Frees this browser's activation so the key can move to another browser. */

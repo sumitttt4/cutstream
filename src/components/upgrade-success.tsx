@@ -1,12 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, buttonLinkProps } from "@/components/ui/button";
-import { looksLikeKey } from "@/lib/licence/plan";
+import { keyFromReturnUrl, looksLikeKey } from "@/lib/licence/plan";
 import { bootLicence, useLicenceStore } from "@/store/use-licence-store";
 
-/** After Polar checkout: the key arrives by email; paste it here to switch Pro on. */
+/**
+ * After Dodo Payments checkout. The payment link's redirect carries the new key
+ * (`?license_key=…&status=succeeded`), so it is filled in and activated straight
+ * away; otherwise the buyer pastes it from the receipt email.
+ */
 export function UpgradeSuccess() {
   const plan = useLicenceStore((state) => state.plan);
   const busy = useLicenceStore((state) => state.busy);
@@ -14,7 +18,23 @@ export function UpgradeSuccess() {
   const activate = useLicenceStore((state) => state.activate);
   const [key, setKey] = useState("");
 
+  const autoTried = useRef(false);
+
   useEffect(() => bootLicence(), []);
+
+  useEffect(() => {
+    if (autoTried.current) return;
+    autoTried.current = true;
+    const fromUrl = keyFromReturnUrl(window.location.search);
+    // Keep the key out of the address bar (and history) once it has been read.
+    if (window.location.search) window.history.replaceState(null, "", window.location.pathname);
+    if (!fromUrl) return;
+    // After hydration: show the key in the field, then activate it.
+    void Promise.resolve().then(() => {
+      setKey(fromUrl);
+      if (useLicenceStore.getState().plan !== "pro") void activate(fromUrl);
+    });
+  }, [activate]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -32,7 +52,7 @@ export function UpgradeSuccess() {
       <p className="text-sm leading-6 text-muted-foreground" role="status">
         {active
           ? "Auto-cut and every Pro feature are active in this browser."
-          : "Your licence key is in your receipt email from Polar. Paste it below to activate this browser."}
+          : "Your licence key is in your receipt email from Dodo Payments. Paste it below to activate this browser."}
       </p>
       {active ? null : (
         <form onSubmit={(event) => void submit(event)} className="flex w-full flex-col gap-2 text-left">

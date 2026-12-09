@@ -6,7 +6,7 @@ import { Button, buttonLinkProps } from "@/components/ui/button";
 import { CHECKOUT_URL, PRO_PRICE_LABEL } from "@/lib/licence/client";
 import { bootLicence, useLicenceStore } from "@/store/use-licence-store";
 
-/** Buy Pro (Polar checkout), or enter a key you already have. */
+/** Buy Pro (Dodo Payments checkout), or enter a key you already have. */
 export function PricingCta() {
   const plan = useLicenceStore((state) => state.plan);
   const openDialog = useLicenceStore((state) => state.openDialog);

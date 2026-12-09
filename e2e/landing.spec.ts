@@ -36,3 +36,11 @@ test.describe("landing page", () => {
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Free to record and auto-cut");
   });
 });
+
+test("checkout redirect fills in the licence key and clears it from the address bar", async ({ page }) => {
+  await page.goto("/upgrade/success?payment_id=pay_test&status=succeeded&license_key=PRO-AAAA-BBBB-CCCC-DDDD");
+  await expect(page.getByLabel("Licence key")).toHaveValue("PRO-AAAA-BBBB-CCCC-DDDD");
+  await expect(page).toHaveURL(/\/upgrade\/success$/);
+  // No Dodo config in the test build: activation reports the server as unreachable instead of failing silently.
+  await expect(page.getByRole("alert")).toBeVisible();
+});

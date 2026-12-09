@@ -89,7 +89,20 @@ export function normalizeKey(input: string): string {
     .trim();
 }
 
-/** Loose shape check before a network call: Polar keys are long, without spaces. */
+/**
+ * Pure: the licence key in a Dodo Payments checkout redirect
+ * (`?payment_id=…&status=succeeded&license_key=KEY[,KEY2]`), or null when the
+ * payment didn't succeed or no usable key is present. Only the first key counts.
+ */
+export function keyFromReturnUrl(search: string): string | null {
+  const params = new URLSearchParams(search);
+  const status = params.get("status");
+  if (status && status !== "succeeded") return null;
+  const key = normalizeKey((params.get("license_key") ?? "").split(",")[0] ?? "");
+  return looksLikeKey(key) ? key : null;
+}
+
+/** Loose shape check before a network call: Dodo keys are long, without spaces. */
 export function looksLikeKey(input: string): boolean {
   const key = normalizeKey(input);
   return key.length >= 16 && key.length <= 200 && !/\s/.test(key);

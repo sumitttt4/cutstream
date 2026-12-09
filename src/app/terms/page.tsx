@@ -39,7 +39,7 @@ export default function TermsPage() {
           key.
         </p>
         <p>
-          Purchases are processed by Polar, our merchant of record, whose terms also apply at checkout. See the{" "}
+          Purchases are processed by Dodo Payments, our merchant of record, whose terms also apply at checkout. See the{" "}
           <Link className="text-ink underline decoration-white/30 underline-offset-4" href="/refunds">
             refund policy
           </Link>{" "}

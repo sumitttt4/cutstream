@@ -32,17 +32,17 @@ npm run e2e   # builds, then runs the Playwright end-to-end suite in e2e/
 There are no accounts. Everything runs in the browser and recordings are never uploaded.
 
 - **Free:** everything above, with exports capped at 720p and a small corner pill.
-- **Pro:** a one-time licence key sold through [Polar](https://polar.sh) (merchant of record): $9 early-bird for the first 50 buyers, then $15. It removes the pill and unlocks 1080p/4K, 3D tilt and custom backgrounds. The rules live in `src/lib/licence/plan.ts`; the offer copy in `src/lib/licence/offer.ts`.
+- **Pro:** a one-time licence key sold through [Dodo Payments](https://dodopayments.com) (merchant of record): $9 early-bird for the first 50 buyers, then $15. It removes the pill and unlocks 1080p/4K, 3D tilt and custom backgrounds. The rules live in `src/lib/licence/plan.ts`; the offer copy in `src/lib/licence/offer.ts`.
 
-Keys are activated and rechecked through the app's `/api/licence/*` routes (`/api/verify-license` is an alias of `validate`), which call Polar with your server-side token. A browser keeps Pro for 14 days offline between checks; refunds revoke the key in Polar, and the next check returns that browser to Free.
+Keys are activated and rechecked through the app's `/api/licence/*` routes (`/api/verify-license` is an alias of `validate`), which call Dodo Payments' licence API. Keys only count for your Pro product, and the activation ID a browser keeps is signed server-side, so keys from other Dodo products can't unlock Pro. A browser keeps Pro for 14 days offline between checks; refunds disable the key in Dodo Payments, and the next check returns that browser to Free.
 
 ### Licence setup
 
-1. In Polar (start in the sandbox, `POLAR_SERVER=sandbox`), create a one-time product "CutStream Pro" priced at $9 with a **License key** benefit. Set its activation limit to 3.
-2. Create a checkout link for it with success URL `<NEXT_PUBLIC_SITE_URL>/upgrade/success` and set `NEXT_PUBLIC_POLAR_CHECKOUT_URL`. Set `NEXT_PUBLIC_POLAR_PORTAL_URL` to your customer portal.
-3. Create an organization access token with `license_keys:read` and `license_keys:write`, and set `POLAR_ACCESS_TOKEN` and `POLAR_ORGANIZATION_ID`. Optionally set `POLAR_LICENCE_BENEFIT_ID` so only that benefit's keys count.
-4. Set `NEXT_PUBLIC_PRO_PRICE_LABEL=$9` and `NEXT_PUBLIC_PRO_REGULAR_PRICE_LABEL=$15`. After the 50th sale, raise the price in Polar and set the label to `$15` (and clear the regular label).
-5. Set `POLAR_SERVER=production` when you go live.
+1. In Dodo Payments (start in test mode, `DODO_PAYMENTS_ENVIRONMENT=test_mode`), create a one-time product "CutStream Pro" priced at $9 with **licence keys** turned on and an activation limit of 3. Set `DODO_PRODUCT_ID` to its ID.
+2. Set `LICENCE_SIGNING_SECRET` to a long random string (`openssl rand -base64 32`). It never leaves the server.
+3. Set `NEXT_PUBLIC_DODO_CHECKOUT_URL` to the payment link `https://checkout.dodopayments.com/buy/<product_id>?quantity=1&redirect_url=<NEXT_PUBLIC_SITE_URL>/upgrade/success`. The redirect carries the new key, which the success page activates at once. Set `NEXT_PUBLIC_DODO_PORTAL_URL` to `https://customer.dodopayments.com/login/<business_id>`.
+4. Set `NEXT_PUBLIC_PRO_PRICE_LABEL=$9` and `NEXT_PUBLIC_PRO_REGULAR_PRICE_LABEL=$15`. After the 50th sale, raise the price in Dodo Payments and set the label to `$15` (and clear the regular label).
+5. Set `DODO_PAYMENTS_ENVIRONMENT=live_mode` when you go live (and use the live product ID).
 
 Without these, the app still works fully on the free plan and the Pro dialog says purchases open soon.
 

@@ -1,5 +1,5 @@
 import { normalizeKey, looksLikeKey } from "@/lib/licence/plan";
-import { rateLimited, readLicenceConfig, type LicenceConfig } from "@/lib/server/licence/polar-licence";
+import { rateLimited, readLicenceConfig, type LicenceConfig } from "@/lib/server/licence/dodo-licence";
 
 export interface LicenceRequest {
   config: LicenceConfig;
@@ -25,7 +25,7 @@ export async function readLicenceRequest(request: Request): Promise<LicenceReque
   return {
     config,
     key,
-    activationId: typeof body.activationId === "string" ? body.activationId.slice(0, 100) : null,
+    activationId: typeof body.activationId === "string" ? body.activationId.slice(0, 200) : null,
     label: typeof body.label === "string" ? body.label.slice(0, 100) : "Browser",
   };
 }

@@ -1,10 +1,13 @@
 /** Browser side of the licence: purchase link, labels and calls to the licence routes. */
 
-/** Polar checkout link for the one-time Pro product (create it in the Polar dashboard). */
-export const CHECKOUT_URL = process.env.NEXT_PUBLIC_POLAR_CHECKOUT_URL || "";
-/** Where buyers find their key again (Polar's customer portal for your organization). */
-export const PORTAL_URL = process.env.NEXT_PUBLIC_POLAR_PORTAL_URL || "";
-/** Display price today, e.g. "$9" for the early-bird run. The charge itself is set in Polar. */
+/**
+ * Dodo Payments payment link for the one-time Pro product, e.g.
+ * https://checkout.dodopayments.com/buy/<product_id>?quantity=1&redirect_url=<SITE_URL>/upgrade/success
+ */
+export const CHECKOUT_URL = process.env.NEXT_PUBLIC_DODO_CHECKOUT_URL || "";
+/** Where buyers find their key again: Dodo's customer portal, https://customer.dodopayments.com/login/<business_id>. */
+export const PORTAL_URL = process.env.NEXT_PUBLIC_DODO_PORTAL_URL || "";
+/** Display price today, e.g. "$9" for the early-bird run. The charge itself is set in Dodo Payments. */
 export const PRO_PRICE_LABEL = process.env.NEXT_PUBLIC_PRO_PRICE_LABEL || "$9";
 /** Regular price, shown crossed out beside the early-bird price ("" hides it). */
 export const PRO_REGULAR_PRICE_LABEL = process.env.NEXT_PUBLIC_PRO_REGULAR_PRICE_LABEL ?? "$15";
@@ -34,7 +37,7 @@ export const validateKey = (key: string, activationId: string) => call("/api/lic
 export const deactivateKey = (key: string, activationId: string) =>
   call("/api/licence/deactivate", { key, activationId }).then((reply) => reply.ok);
 
-/** A readable name for this browser in the Polar activation list, e.g. "Chrome on macOS". */
+/** A readable name for this browser in the Dodo licence-key instance list, e.g. "Chrome on macOS". */
 export function browserLabel(): string {
   if (typeof navigator === "undefined") return "Browser";
   const ua = navigator.userAgent;

@@ -1,4 +1,4 @@
-import { validateLicence } from "@/lib/server/licence/polar-licence";
+import { validateLicence } from "@/lib/server/licence/dodo-licence";
 import { readLicenceRequest } from "@/lib/server/licence/route-helpers";
 
 /** Re-checks a stored key + activation (revoked on refund, disabled, or moved elsewhere). */

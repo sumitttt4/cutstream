@@ -27,7 +27,7 @@ export const PRICING_FAQ = [
   },
   {
     q: "How does the licence key work?",
-    a: "After checkout, Polar emails you a key. In the studio, choose Get Pro and paste it. There's no account. The key works in up to 3 browsers, and you can move it by deactivating one.",
+    a: "After checkout, Dodo Payments shows your key and emails it to you. In the studio, choose Get Pro and paste it. There's no account. The key works in up to 3 browsers, and you can move it by deactivating one.",
   },
   {
     q: "Do my recordings get uploaded?",
